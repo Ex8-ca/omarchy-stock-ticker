@@ -18,9 +18,25 @@ Optional `~/.config/omarchy/stock-ticker.json` (default is a list of ~17 large c
 
 Quotes refresh every 60 seconds.
 
-## Settings UI
+## Settings panel
 
-A terminal UI edits the symbol list, schedule and alert settings, so you don't have to touch the JSON:
+Right-click the scrolling strip to open a native Omarchy settings panel. Edit the watchlist, the optional schedule, and move alerts, then select **Save**. Use **Tab** to move between controls, **Ctrl+Enter** to save, or **Esc** to discard unsaved changes. The ticker starts a refresh after saving.
+
+If the strip is hidden or has no quotes, open the panel from a terminal:
+
+```sh
+omarchy-shell io.github.ex8-ca.stock-ticker settings
+```
+
+The panel uses the existing `~/.config/omarchy/stock-ticker.json` and preserves unrelated options. An empty watchlist uses the built-in symbols. The graphical panel checks symbol format without making network requests; the terminal editor can also check availability on Yahoo Finance.
+
+Panel layout inspired by [Omarchy Markets](https://github.com/CostaFot/omarchy-markets).
+
+![Stock Ticker settings panel with the schedule enabled](docs/settings.png)
+
+### Terminal fallback
+
+The terminal editor still works with the same file:
 
 ```sh
 python3 ~/.config/omarchy/plugins/io.github.ex8-ca.stock-ticker/configure.py

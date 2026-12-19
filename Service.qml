@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 
 // Headless service that hosts one ticker strip per screen, stacked just under the bar.
 Item {
@@ -12,6 +13,23 @@ Item {
   property var shell: null
   property var manifest: null
   property var pluginRegistry: null
+  property bool refreshPending: false
+
+  function refreshAfterSave() {
+    if (fetcher.running) refreshPending = true
+    else fetcher.running = true
+    refreshTimer.restart()
+  }
+
+  SettingsWindow {
+    id: settingsWindow
+    onSaved: root.refreshAfterSave()
+  }
+
+  ShellIpc {
+    target: "io.github.ex8-ca.stock-ticker"
+    function settings(): void { settingsWindow.open() }
+  }
 
   property var quotes: []
   property bool scheduleActive: true   // false outside the configured schedule; hides the strip
@@ -33,9 +51,10 @@ Item {
 
   Process {
     id: fetcher
-    command: ["python3", Qt.resolvedUrl("fetch.py").toString().replace("file://", "")]
+    command: ["python3", decodeURIComponent(Qt.resolvedUrl("fetch.py").toString().replace(/^file:\/\//, ""))]
     stdout: StdioCollector {
       onStreamFinished: {
+        if (root.refreshPending) return
         try {
           const r = JSON.parse(text)
           root.scheduleActive = r.active !== false
@@ -44,11 +63,17 @@ Item {
         } catch (e) {}
       }
     }
+    onExited: if (root.refreshPending) Qt.callLater(function() {
+      root.refreshPending = false
+      fetcher.running = true
+    })
   }
   Timer {
-    interval: 60000; running: true; repeat: true; triggeredOnStart: true
+    id: refreshTimer
+    interval: 60000; running: true; repeat: true
     onTriggered: if (!fetcher.running) fetcher.running = true
   }
+  Component.onCompleted: fetcher.running = true
 
   Variants {
     model: Quickshell.screens
@@ -58,7 +83,7 @@ Item {
       anchors { top: true; left: true; right: true }
       implicitHeight: root.stripHeight
       exclusiveZone: root.stripHeight   // the compositor stacks it under the bar's zone
-      color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, 0.9)
+      color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.9)
       WlrLayershell.namespace: "omarchy-stock-ticker"
       WlrLayershell.layer: WlrLayer.Top
       visible: root.quotes.length > 0
@@ -91,8 +116,8 @@ Item {
                     visible: parent.alerting
                     color: Qt.rgba(parent.alertColor.r, parent.alertColor.g, parent.alertColor.b, 0.15 + 0.45 * root.alertLevel)
                   }
-                  Text { anchors.verticalCenter: parent.verticalCenter; text: modelData.s; color: Color.foreground; font { family: Style.font.family; pixelSize: Style.font.body; bold: true } }
-                  Text { anchors.verticalCenter: parent.verticalCenter; text: modelData.p.toFixed(2); color: Color.muted; font { family: Style.font.family; pixelSize: Style.font.body } }
+                  Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: modelData.s; color: Commons.Color.foreground; font { family: Style.font.family; pixelSize: Style.font.body; bold: true } }
+                  Text { anchors.verticalCenter: parent.verticalCenter; text: modelData.p.toFixed(2); color: Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body } }
                   Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: (up ? "▲ " : "▼ ") + Math.abs(modelData.d5).toFixed(2) + " (" + Math.abs(modelData.pct5).toFixed(2) + "%)"
@@ -117,6 +142,11 @@ Item {
             duration: Math.max(1000, strip.copyWidth * 18)
             loops: Animation.Infinite
           }
+        }
+
+        TapHandler {
+          acceptedButtons: Qt.RightButton
+          onTapped: settingsWindow.open(modelData)
         }
       }
     }
