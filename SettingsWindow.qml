@@ -1,0 +1,330 @@
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import qs.Commons as Commons
+import qs.Ui as Ui
+
+PanelWindow {
+  id: window
+
+  signal saved()
+  readonly property color ink: Commons.Color.popups.text
+  readonly property color muted: Qt.darker(ink, 1.35)
+  readonly property bool busy: operation !== ""
+  property string operation: ""
+  property Item restoreFocus: null
+  property string revision: ""
+  property var days: []
+  property bool scheduled: false
+  property bool loaded: false
+  property string error: ""
+  readonly property var dayCodes: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+  readonly property url helper: Qt.resolvedUrl("settings.py")
+
+  color: "transparent"
+  visible: false
+  anchors { top: true; right: true }
+  margins { top: Commons.Style.space(8); right: Commons.Style.space(8) }
+  implicitWidth: Math.min(Commons.Style.space(460), screen ? screen.width - margins.right * 2 : 460)
+  implicitHeight: Math.min(
+    heading.implicitHeight + intro.implicitHeight + (loaded ? form.implicitHeight : 0)
+      + footer.implicitHeight + shortcuts.implicitHeight + (statusLabel.visible ? statusLabel.implicitHeight : 0)
+      + layout.spacing * (statusLabel.visible ? 5 : 4) + Commons.Style.space(34),
+    screen ? screen.height * 0.8 : 560)
+  exclusionMode: ExclusionMode.Normal
+  exclusiveZone: 0
+  WlrLayershell.layer: WlrLayer.Overlay
+  WlrLayershell.namespace: "omarchy-stock-ticker-settings"
+  WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+  function open(onScreen) {
+    if (visible || busy) return
+    screen = onScreen || null
+    visible = true
+    loaded = false
+    error = ""
+    scroll.contentItem.contentY = 0
+    run("read", [])
+  }
+
+  function cancel() {
+    if (!busy) visible = false
+  }
+
+  function save() {
+    if (!loaded || busy || symbols.inputMethodComposing || start.inputMethodComposing
+        || end.inputMethodComposing || threshold.inputMethodComposing || duration.inputMethodComposing) return
+    restoreFocus = [symbols, start, end, threshold, duration].find(item => item.activeFocus) || symbols
+    error = ""
+    run("save", [JSON.stringify({ revision, symbols: symbols.text, scheduled,
+      start: start.text, end: end.text, days, alertPercent: threshold.text,
+      alertWindowMinutes: duration.text })])
+  }
+
+  function run(action, args) {
+    operation = action
+    bridge.exec(["python3", decodeURIComponent(helper.toString().replace(/^file:\/\//, "")), action, ...args])
+  }
+
+  function finish(action, reply) {
+    operation = ""
+    if (reply.error) {
+      error = reply.error
+      if (action === "save" && restoreFocus) restoreFocus.forceActiveFocus()
+    } else if (action === "read" && reply.form) {
+      const form = reply.form
+      revision = form.revision
+      symbols.text = form.symbols
+      scheduled = form.scheduled
+      start.text = form.start
+      end.text = form.end
+      days = form.days
+      threshold.text = form.alertPercent
+      duration.text = form.alertWindowMinutes
+      loaded = true
+      symbols.forceActiveFocus()
+    } else if (action === "save" && reply.saved) {
+      visible = false
+      saved()
+    } else {
+      error = strings.t("helperError")
+    }
+  }
+
+  Process {
+    id: bridge
+    stdout: StdioCollector {
+      id: response
+      onStreamFinished: {
+        if (!window.busy) return
+        let reply
+        try { reply = JSON.parse(text) }
+        catch (_) { reply = { error: strings.t("helperError") } }
+        window.finish(window.operation, reply)
+      }
+    }
+    onExited: function(exitCode) {
+      if (exitCode !== 0 && window.busy) window.finish(window.operation, { error: strings.t("helperError") })
+    }
+  }
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  component FieldLabel: Text {
+    color: window.ink
+    textFormat: Text.PlainText
+    wrapMode: Text.WordWrap
+    font.family: Commons.Style.font.family
+    font.pixelSize: Commons.Style.font.body
+  }
+
+  component Heading: FieldLabel {
+    font.bold: true
+    font.pixelSize: Commons.Style.font.subtitle
+  }
+
+  component Hint: FieldLabel {
+    color: window.muted
+    font.pixelSize: Commons.Style.font.bodySmall
+  }
+
+  component Field: Ui.TextField {
+    foreground: window.ink
+    activeFocusOnTab: true
+    selectByMouse: true
+    onActiveFocusChanged: if (activeFocus) window.reveal(this)
+  }
+
+  function reveal(item) {
+    if (!scroll.contentItem || !form.visible) return
+    const scroller = scroll.contentItem
+    const y = item.mapToItem(form, 0, 0).y
+    if (y < scroller.contentY) scroller.contentY = y
+    else if (y + item.height > scroller.contentY + scroller.height)
+      scroller.contentY = y + item.height - scroller.height
+  }
+
+  Shortcut { sequence: "Escape"; onActivated: window.cancel() }
+  Shortcut { sequence: "Ctrl+Return"; onActivated: window.save() }
+  Shortcut { sequence: "Ctrl+Enter"; onActivated: window.save() }
+
+  Rectangle {
+    anchors.fill: parent
+    color: Commons.Color.popups.background
+    border.color: Commons.Color.popups.border
+    border.width: 1
+    LayoutMirroring.enabled: Commons.I18n.rightToLeft
+    LayoutMirroring.childrenInherit: true
+
+    ColumnLayout {
+      id: layout
+      anchors.fill: parent
+      anchors.margins: Commons.Style.space(16)
+      spacing: Commons.Style.space(10)
+
+      Heading {
+        id: heading
+        text: strings.t("title")
+        font.pixelSize: Commons.Style.font.heading
+        Layout.fillWidth: true
+      }
+      Hint { id: intro; text: strings.t("intro"); Layout.fillWidth: true }
+
+      QQC.ScrollView {
+        id: scroll
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        contentWidth: availableWidth
+        QQC.ScrollBar.horizontal.policy: QQC.ScrollBar.AlwaysOff
+
+        ColumnLayout {
+          id: form
+          width: scroll.availableWidth
+          spacing: Commons.Style.space(5)
+          enabled: window.loaded && !window.busy
+          visible: window.loaded
+
+          Heading { text: strings.t("watchlist"); Layout.fillWidth: true }
+          Field {
+            id: symbols
+            Accessible.name: strings.t("watchlist")
+            placeholderText: strings.t("symbolsPlaceholder")
+            maximumLength: 3500
+            Layout.fillWidth: true
+          }
+          Hint { text: strings.t("symbolsHint"); Layout.fillWidth: true }
+
+          Ui.Toggle {
+            label: strings.t("schedule")
+            description: strings.t("scheduleHint")
+            foreground: window.ink
+            checked: window.scheduled
+            Layout.fillWidth: true
+            Layout.topMargin: Commons.Style.space(8)
+            Accessible.role: Accessible.CheckBox
+            Accessible.name: label
+            Accessible.checked: checked
+            onClicked: window.scheduled = !window.scheduled
+            onActiveFocusChanged: if (activeFocus) window.reveal(this)
+          }
+
+          GridLayout {
+            visible: window.scheduled
+            columns: 2
+            uniformCellWidths: true
+            rowSpacing: Commons.Style.space(4)
+            columnSpacing: Commons.Style.space(10)
+            Layout.fillWidth: true
+            FieldLabel { text: strings.t("start"); Layout.fillWidth: true }
+            FieldLabel { text: strings.t("end"); Layout.fillWidth: true }
+            Field {
+              id: start
+              Accessible.name: strings.t("start")
+              maximumLength: 5
+              Layout.fillWidth: true
+            }
+            Field {
+              id: end
+              Accessible.name: strings.t("end")
+              maximumLength: 5
+              Layout.fillWidth: true
+            }
+          }
+          Hint {
+            visible: window.scheduled
+            text: strings.t("timeHint")
+            Layout.fillWidth: true
+          }
+          Flow {
+            visible: window.scheduled
+            Layout.fillWidth: true
+            spacing: Commons.Style.space(4)
+            Repeater {
+              model: window.dayCodes
+              Ui.Button {
+                required property string modelData
+                text: strings.t(modelData)
+                bordered: true
+                focusable: true
+                selected: window.days.includes(modelData)
+                horizontalPadding: Commons.Style.space(7)
+                foreground: window.ink
+                Accessible.role: Accessible.CheckBox
+                Accessible.name: text
+                Accessible.checked: selected
+                onClicked: window.days = selected ? window.days.filter(day => day !== modelData)
+                                                  : [...window.days, modelData]
+                onActiveFocusChanged: if (activeFocus) window.reveal(this)
+              }
+            }
+          }
+
+          Heading {
+            text: strings.t("alerts")
+            Layout.fillWidth: true
+            Layout.topMargin: Commons.Style.space(8)
+          }
+          GridLayout {
+            columns: 2
+            uniformCellWidths: true
+            rowSpacing: Commons.Style.space(4)
+            columnSpacing: Commons.Style.space(10)
+            Layout.fillWidth: true
+            FieldLabel { text: strings.t("threshold"); Layout.fillWidth: true }
+            FieldLabel { text: strings.t("duration"); Layout.fillWidth: true }
+            Field {
+              id: threshold
+              Accessible.name: strings.t("threshold")
+              maximumLength: 24
+              Layout.fillWidth: true
+            }
+            Field {
+              id: duration
+              Accessible.name: strings.t("duration")
+              maximumLength: 24
+              Layout.fillWidth: true
+            }
+          }
+          Hint { text: strings.t("alertsHint"); Layout.fillWidth: true }
+        }
+      }
+
+      FieldLabel {
+        id: statusLabel
+        visible: window.busy || window.error !== ""
+        text: window.error || strings.t(window.operation === "save" ? "saving" : "loading")
+        color: window.error ? Commons.Color.urgent : window.muted
+        Layout.fillWidth: true
+      }
+      RowLayout {
+        id: footer
+        spacing: Commons.Style.space(5)
+        Ui.Button {
+          text: strings.t("save")
+          focusable: true
+          bordered: true
+          foreground: window.ink
+          enabled: window.loaded && !window.busy
+          opacity: enabled ? 1 : 0.5
+          Accessible.role: Accessible.Button
+          Accessible.name: text
+          onClicked: window.save()
+        }
+        Ui.Button {
+          text: strings.t("cancel")
+          focusable: true
+          foreground: window.ink
+          enabled: !window.busy
+          Accessible.role: Accessible.Button
+          Accessible.name: text
+          onClicked: window.cancel()
+        }
+      }
+      Hint { id: shortcuts; text: strings.t("shortcuts"); Layout.fillWidth: true }
+    }
+  }
+}
