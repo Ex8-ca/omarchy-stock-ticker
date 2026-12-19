@@ -4,8 +4,27 @@ A scrolling stock ticker docked just under the Omarchy bar. Each symbol shows it
 
 ## Install
 
+Requires Omarchy Shell (tested on Omarchy 4.6.1), Python 3, and internet access for Yahoo Finance. The helpers use Python's standard library; no API key or extra Python packages are required. Licensed under [MIT](LICENSE).
+
 ```sh
 omarchy plugin add https://github.com/ex8-ca/omarchy-stock-ticker.git --enable
+```
+
+### Migrate from the retired plugin ID
+
+The marketplace retired `io.github.ex8-ca.stock-ticker`. If you have the old plugin installed, disable it before installing the replacement so you don't run two ticker strips:
+
+```sh
+omarchy plugin disable io.github.ex8-ca.stock-ticker
+omarchy plugin add https://github.com/ex8-ca/omarchy-stock-ticker.git --enable
+```
+
+Both versions use `~/.config/omarchy/stock-ticker.json`; no settings need to be copied. For this ID change, install the replacement with `add` rather than updating the old checkout in place. Restart the shell once if the older service remains visible or the new settings command is not registered.
+
+### Update the current plugin
+
+```sh
+omarchy plugin update io.github.ex8-ca.stock-ticker-panel
 ```
 
 ## Configure
@@ -25,7 +44,7 @@ Right-click the scrolling strip to open a native Omarchy settings panel. Edit th
 If the strip is hidden or has no quotes, open the panel from a terminal:
 
 ```sh
-omarchy-shell io.github.ex8-ca.stock-ticker settings
+omarchy-shell io.github.ex8-ca.stock-ticker-panel settings
 ```
 
 The panel uses the existing `~/.config/omarchy/stock-ticker.json` and preserves unrelated options. An empty watchlist uses the built-in symbols. The graphical panel checks symbol format without making network requests; the terminal editor can also check availability on Yahoo Finance.
@@ -39,9 +58,10 @@ Panel layout inspired by [Omarchy Markets](https://github.com/CostaFot/omarchy-m
 The terminal editor still works with the same file:
 
 ```sh
-python3 ~/.config/omarchy/plugins/io.github.ex8-ca.stock-ticker/configure.py
+# Direct terminal editor:
+python3 ~/.config/omarchy/plugins/io.github.ex8-ca.stock-ticker-panel/configure.py
 # or, in a floating Omarchy terminal:
-omarchy-launch-tui python3 ~/.config/omarchy/plugins/io.github.ex8-ca.stock-ticker/configure.py
+omarchy-launch-tui python3 ~/.config/omarchy/plugins/io.github.ex8-ca.stock-ticker-panel/configure.py
 ```
 
 Arrow keys to move, Enter/space to edit or toggle, `s` to save, `q` to quit. In the symbols list, `a` adds (each symbol is checked against Yahoo first) and `d` deletes. Other keys in the config file are preserved. Changes apply within a minute.
@@ -75,5 +95,5 @@ Alpha Vantage's free tier (25 requests/day) is too small for per-minute multi-sy
 ## Remove
 
 ```sh
-omarchy plugin remove io.github.ex8-ca.stock-ticker
+omarchy plugin remove io.github.ex8-ca.stock-ticker-panel
 ```

@@ -27,7 +27,7 @@ Item {
   }
 
   ShellIpc {
-    target: "io.github.ex8-ca.stock-ticker"
+    target: "io.github.ex8-ca.stock-ticker-panel"
     function settings(): void { settingsWindow.open() }
   }
 
