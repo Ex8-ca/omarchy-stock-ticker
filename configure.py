@@ -5,7 +5,9 @@ Keys: up/down move, Enter edit/open, space toggle, s save, q quit.
 Symbols screen: a add (checked against Yahoo), d delete, q back.
 Python 3 stdlib only. Other keys in the config file are preserved.
 """
-import curses, json, os, urllib.parse, urllib.request
+import curses, json, os, tempfile
+
+import yahoo
 
 PATH = os.path.expanduser("~/.config/omarchy/stock-ticker.json")
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -22,12 +24,24 @@ def load():
 
 
 def save(cfg):
-    os.makedirs(os.path.dirname(PATH), exist_ok=True)
-    tmp = PATH + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(cfg, f, indent=2)
-        f.write("\n")
-    os.replace(tmp, PATH)
+    directory = os.path.dirname(PATH)
+    os.makedirs(directory, exist_ok=True)
+    # mkstemp creates a unique name with O_CREAT|O_EXCL (never follows a planted
+    # symlink) and mode 0600; rename is atomic within the same directory.
+    fd, tmp = tempfile.mkstemp(prefix=".stock-ticker.", suffix=".tmp", dir=directory)
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(cfg, f, indent=2)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, PATH)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def valid_time(s):
@@ -46,9 +60,7 @@ def norm_time(s):
 def probe(sym):
     """Return (ok, message) by asking Yahoo for the symbol's latest price."""
     try:
-        url = "https://query1.finance.yahoo.com/v8/finance/chart/%s?interval=1m&range=1d" % urllib.parse.quote(sym)
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        r = json.load(urllib.request.urlopen(req, timeout=10))["chart"]["result"][0]
+        r = yahoo.chart(sym, timeout=10)
         bars = [c for c in r["indicators"]["quote"][0]["close"] if c is not None]
         if not bars:
             return False, "no price data"

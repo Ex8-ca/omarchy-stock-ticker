@@ -8,8 +8,10 @@ Config (optional): ~/.config/omarchy/stock-ticker.json
    "schedule": {"start": "06:00", "end": "17:00", "days": ["mon", "tue", "wed", "thu", "fri"]}}
 Schedule (optional, local time): outside it, active=false and no requests are made. Omit for always on.
 """
-import datetime, json, os, urllib.parse, urllib.request
+import datetime, json, os
 from concurrent.futures import ThreadPoolExecutor
+
+import yahoo
 
 DEFAULT = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "AMD", "NFLX",
            "JPM", "V", "WMT", "COST", "XOM", "SPY", "QQQ"]
@@ -64,9 +66,7 @@ def symbols():
 
 def quote(sym):
     try:
-        url = "https://query1.finance.yahoo.com/v8/finance/chart/%s?interval=1m&range=1d" % urllib.parse.quote(sym)
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        r = json.load(urllib.request.urlopen(req, timeout=15))["chart"]["result"][0]
+        r = yahoo.chart(sym, timeout=15)
         pts = [(t, c) for t, c in zip(r["timestamp"], r["indicators"]["quote"][0]["close"]) if c is not None]
         last_t, last = pts[-1]
         ref = next((c for t, c in reversed(pts) if t <= last_t - 300), pts[0][1])
