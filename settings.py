@@ -102,6 +102,8 @@ def write_config(config):
         try:
             json.dump(config, file, indent=2)
             file.write('\n')
+            file.flush()
+            os.fsync(file.fileno())
             file.close()
             os.replace(temporary, PATH)
         finally:
@@ -110,7 +112,9 @@ def write_config(config):
 
 def save_form(form):
     PATH.parent.mkdir(parents=True, exist_ok=True)
-    with PATH.with_suffix('.lock').open('a') as lock:
+    # O_NOFOLLOW: a symlink planted at the predictable lock path must not be followed.
+    fd = os.open(PATH.with_suffix('.lock'), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         config, revision = read_config()
         if form['revision'] != revision:
