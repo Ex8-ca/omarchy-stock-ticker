@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.ex8-ca.stock-ticker-panel",
   "name": "Stock Ticker",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "author": "Ex8-ca",
   "license": "MIT",
   "description": "A scrolling stock ticker under the Omarchy bar, with red and green arrows for each symbol's move over the last 5 minutes.",
