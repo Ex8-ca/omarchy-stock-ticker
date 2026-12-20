@@ -5,9 +5,11 @@ Keys: up/down move, Enter edit/open, space toggle, s save, q quit.
 Symbols screen: a add (checked against Yahoo), d delete, q back.
 Python 3 stdlib only. Other keys in the config file are preserved.
 """
-import curses, json, os, tempfile
+import copy, curses, fcntl, json, os, tempfile
 
 import yahoo
+
+MAX_CONFIG = 128 * 1024  # same limit as settings.py
 
 PATH = os.path.expanduser("~/.config/omarchy/stock-ticker.json")
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -23,9 +25,30 @@ def load():
         return {}
 
 
-def save(cfg):
+class SaveError(Exception):
+    pass
+
+
+def read_disk():
+    """Strict read for saving: a missing file is {}, anything unreadable aborts the save."""
+    try:
+        with open(PATH, "rb") as f:
+            raw = f.read(MAX_CONFIG + 1)
+    except FileNotFoundError:
+        return {}
+    if len(raw) > MAX_CONFIG:
+        raise SaveError("Settings file is too large to edit; not saved.")
+    try:
+        c = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise SaveError("Settings file is not valid JSON; fix it before saving.") from None
+    if not isinstance(c, dict):
+        raise SaveError("Settings file must contain a JSON object; not saved.")
+    return c
+
+
+def write(cfg):
     directory = os.path.dirname(PATH)
-    os.makedirs(directory, exist_ok=True)
     # mkstemp creates a unique name with O_CREAT|O_EXCL (never follows a planted
     # symlink) and mode 0600; rename is atomic within the same directory.
     fd, tmp = tempfile.mkstemp(prefix=".stock-ticker.", suffix=".tmp", dir=directory)
@@ -42,6 +65,35 @@ def save(cfg):
         except OSError:
             pass
         raise
+
+
+def save(cfg, base):
+    """Save `cfg` (the editor's working copy) without discarding newer edits.
+
+    Takes the same exclusive lock as settings.py (stock-ticker.lock), re-reads the
+    file, and applies only the top-level keys the user changed relative to `base`
+    (the config as loaded or last saved). Keys changed on disk meanwhile are kept
+    unless the user changed that same key. Returns the merged config.
+    """
+    os.makedirs(os.path.dirname(PATH), exist_ok=True)
+    lock_path = os.path.splitext(PATH)[0] + ".lock"
+    # O_NOFOLLOW: never follow a symlink planted at the predictable lock path.
+    fd = os.open(lock_path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        merged = read_disk()
+        for key in set(cfg) | set(base):
+            if cfg.get(key, _MISSING) == base.get(key, _MISSING):
+                continue  # untouched here: keep whatever is on disk now
+            if key in cfg:
+                merged[key] = cfg[key]
+            else:
+                merged.pop(key, None)
+        write(merged)
+    return merged
+
+
+_MISSING = object()
 
 
 def valid_time(s):
@@ -74,6 +126,7 @@ class UI:
         self.scr = scr
         self.cfg = load()
         self.cfg.setdefault("symbols", [])
+        self.base = copy.deepcopy(self.cfg)  # what was last on disk, for merge-on-save
         self.dirty = False
         self.msg = ""
         curses.curs_set(0)
@@ -120,6 +173,24 @@ class UI:
     def set_msg(self, m):
         self.msg = m
 
+    def commit(self):
+        """Merge-save under the shared lock. Returns True on success; sets a message on failure."""
+        try:
+            merged = save(self.cfg, self.base)
+        except SaveError as e:
+            self.set_msg(str(e))
+            return False
+        except OSError:
+            self.set_msg("Cannot write stock-ticker.json. Check file and directory permissions.")
+            return False
+        merged.setdefault("symbols", [])
+        # Update in place: screens hold references into self.cfg.
+        self.cfg.clear()
+        self.cfg.update(merged)
+        self.base = copy.deepcopy(self.cfg)
+        self.dirty = False
+        return True
+
     # -- screens -----------------------------------------------------------
     def schedule(self):
         return self.cfg.get("schedule") if isinstance(self.cfg.get("schedule"), dict) else None
@@ -152,16 +223,15 @@ class UI:
             elif k in (curses.KEY_DOWN, ord("j")):
                 sel = min(len(rows) - 1, sel + 1)
             elif k == ord("s"):
-                save(self.cfg)
-                self.dirty = False
-                self.set_msg("Saved. The ticker picks it up within a minute.")
+                if self.commit():
+                    self.set_msg("Saved. The ticker picks it up within a minute.")
             elif k == ord("q"):
                 if self.dirty:
                     a = self.prompt("Unsaved changes. Save? (y/n/Esc): ")
                     if a is None:
                         continue
-                    if a.lower().startswith("y"):
-                        save(self.cfg)
+                    if a.lower().startswith("y") and not self.commit():
+                        continue  # save failed: stay so the edits aren't lost
                 return
             elif k in (ord(" "), 10, curses.KEY_ENTER):
                 self.activate(key)
