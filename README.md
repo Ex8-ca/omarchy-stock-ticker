@@ -90,6 +90,8 @@ With reduced motion enabled in your theme the highlight stays steady instead of 
 
 Quotes come from Yahoo Finance's public, unofficial chart endpoint (no API key), one request per symbol per minute, from `fetch.py` (Python 3 stdlib only). Data may be delayed and the endpoint can change or rate-limit. Outside market hours the arrows show the move across the last 5 minutes of the most recent session. Not financial advice.
 
+Requests go through the shared `yahoo.py` helper (also used by the terminal editor's symbol check). It caps each response at 2 MiB and enforces a total 15-second deadline (10 seconds for the symbol check), so a huge or very slow response can't stall a refresh. `yahoo.py` must be installed next to `fetch.py` and `configure.py`.
+
 Alpha Vantage's free tier (25 requests/day) is too small for per-minute multi-symbol updates, so it is not used.
 
 ## Remove
