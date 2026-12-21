@@ -135,11 +135,24 @@ Item {
               }
             }
           }
-          property real copyWidth: children.length > 1 ? children[0].width : 0
-          NumberAnimation on x {
-            running: strip.copyWidth > 0 && !Style.reduceMotion
-            from: 0; to: -strip.copyWidth
-            duration: Math.max(1000, strip.copyWidth * 18)
+          readonly property real scrollWidth: !Style.reduceMotion && children.length > 1 ? children[0].width : 0
+          // XAnimator snapshots its bounds at start. Wait for layout and the
+          // endpoint bindings to settle, including after watchlist changes.
+          onScrollWidthChanged: Qt.callLater(syncScroll)
+          function syncScroll() {
+            if (scrollWidth > 0) scroll.restart()
+            else {
+              scroll.stop()
+              x = 0
+            }
+          }
+
+          // Keep scrolling on the render thread while the shell handles focus changes.
+          XAnimator {
+            id: scroll
+            target: strip
+            from: 0; to: -strip.scrollWidth
+            duration: Math.max(1000, strip.scrollWidth * 18)
             loops: Animation.Infinite
           }
         }
