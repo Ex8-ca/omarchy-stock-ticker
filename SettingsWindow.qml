@@ -31,12 +31,12 @@ PanelWindow {
   visible: false
   anchors { top: true; right: true }
   margins { top: Commons.Style.space(8); right: Commons.Style.space(8) }
-  implicitWidth: Math.min(Commons.Style.space(460), screen ? screen.width - margins.right * 2 : 460)
+  implicitWidth: Math.min(Commons.Style.space(840), screen ? screen.width - margins.right * 2 : 840)
   implicitHeight: Math.min(
     heading.implicitHeight + intro.implicitHeight + (loaded ? form.implicitHeight : 0)
       + footer.implicitHeight + shortcuts.implicitHeight + (statusLabel.visible ? statusLabel.implicitHeight : 0)
       + layout.spacing * (statusLabel.visible ? 5 : 4) + Commons.Style.space(34),
-    screen ? screen.height * 0.8 : 560)
+    screen ? screen.height - margins.top - Commons.Style.space(60) : 700)
   exclusionMode: ExclusionMode.Normal
   exclusiveZone: 0
   WlrLayershell.layer: WlrLayer.Overlay
@@ -191,19 +191,45 @@ PanelWindow {
         contentWidth: availableWidth
         QQC.ScrollBar.horizontal.policy: QQC.ScrollBar.AlwaysOff
 
-        ColumnLayout {
+        GridLayout {
           id: form
           width: scroll.availableWidth
-          spacing: Commons.Style.space(5)
+          columns: width >= Commons.Style.space(640) ? 2 : 1
+          uniformCellWidths: true
+          columnSpacing: Commons.Style.space(20)
+          rowSpacing: Commons.Style.space(10)
           enabled: window.loaded && !window.busy
           visible: window.loaded
 
+          ColumnLayout {
+          Layout.fillWidth: true
+          Layout.alignment: Qt.AlignTop
+          spacing: Commons.Style.space(5)
+
           Heading { text: strings.t("watchlist"); Layout.fillWidth: true }
-          Field {
+          // Wraps, so the whole watchlist is visible without sideways scrolling.
+          QQC.TextArea {
             id: symbols
             Accessible.name: strings.t("watchlist")
             placeholderText: strings.t("symbolsPlaceholder")
-            maximumLength: 3500
+            placeholderTextColor: window.muted
+            wrapMode: TextEdit.Wrap
+            selectByMouse: true
+            color: window.ink
+            selectionColor: Commons.Style.selectionFillFor(window.ink, Commons.Color.accent)
+            selectedTextColor: window.ink
+            font.family: Commons.Style.font.family
+            font.pixelSize: Commons.Style.font.body
+            padding: Commons.Style.space(8)
+            background: Rectangle {
+              color: "transparent"
+              border.color: symbols.activeFocus ? Commons.Color.accent : Commons.Color.popups.border
+              border.width: 1
+              radius: Commons.Style.cornerRadius
+            }
+            Keys.onTabPressed: nextItemInFocusChain(true).forceActiveFocus()
+            Keys.onBacktabPressed: nextItemInFocusChain(false).forceActiveFocus()
+            onActiveFocusChanged: if (activeFocus) window.reveal(this)
             Layout.fillWidth: true
           }
           Hint { text: strings.t("symbolsHint"); Layout.fillWidth: true }
@@ -232,28 +258,34 @@ PanelWindow {
           Hint { text: strings.t("sourceHint"); Layout.fillWidth: true }
           Field {
             id: alpacaId
-            echoMode: TextInput.Password
+            password: true
             placeholderText: strings.t("alpacaId") + (window.savedKeys.includes("alpacaKeyId") ? strings.t("keySaved") : "")
             Accessible.name: strings.t("alpacaId")
             Layout.fillWidth: true
           }
           Field {
             id: alpacaSecret
-            echoMode: TextInput.Password
+            password: true
             placeholderText: strings.t("alpacaSecret") + (window.savedKeys.includes("alpacaSecret") ? strings.t("keySaved") : "")
             Accessible.name: strings.t("alpacaSecret")
             Layout.fillWidth: true
           }
           Field {
             id: finnhubKey
-            echoMode: TextInput.Password
+            password: true
             placeholderText: strings.t("finnhubKey") + (window.savedKeys.includes("finnhubKey") ? strings.t("keySaved") : "")
             Accessible.name: strings.t("finnhubKey")
             Layout.fillWidth: true
           }
 
+          }
+
+          ColumnLayout {
+          Layout.fillWidth: true
+          Layout.alignment: Qt.AlignTop
+          spacing: Commons.Style.space(5)
+
           Ui.Toggle {
-            Layout.topMargin: Commons.Style.space(8)
             label: strings.t("schedule")
             description: strings.t("scheduleHint")
             foreground: window.ink
@@ -344,6 +376,7 @@ PanelWindow {
             }
           }
           Hint { text: strings.t("alertsHint"); Layout.fillWidth: true }
+          }
         }
       }
 
