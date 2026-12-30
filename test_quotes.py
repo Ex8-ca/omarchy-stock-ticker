@@ -79,6 +79,11 @@ class ClosedMarketTests(unittest.TestCase):
                             regularMarketPrice=102, previousClose=100))
         return row
 
+    def test_first_minutes_measure_from_the_open(self):
+        period = {'regular': {'start': 1000, 'end': 4102444800}}
+        row, = quotes(chart([(1000, 100), (1120, 102)], currentTradingPeriod=period))
+        self.assertEqual((row['d5'], row['pct5']), (2, 2))
+
     def test_closed_shows_official_close_and_day_change(self):
         row = self.quote(500, 1400)
         self.assertFalse(row['live'])

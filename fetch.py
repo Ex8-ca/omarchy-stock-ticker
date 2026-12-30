@@ -110,6 +110,13 @@ def quote(sym, errors=None, sessions=None, chart=None):
         live = market_open(meta, last_t, time.time())
         d, pct5 = move(300)
         _, pctw = move(ALERT_WIN)
+        # In the first five minutes there is nothing 5 minutes old: measure from the open.
+        opened = ((meta.get('currentTradingPeriod') or {}).get('regular') or {}).get('start')
+        if live and d is None and opened and last_t - 300 < opened and pts[0][0] < last_t:
+            ref = round(pts[0][1], digits)
+            if ref:
+                d = round(price - ref, digits)
+                pct5 = d / ref * 100
         day = day_pct = None
         if not live:
             # Closed: show the official close and the whole day's change.
