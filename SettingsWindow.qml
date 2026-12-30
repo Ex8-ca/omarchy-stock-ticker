@@ -3,12 +3,12 @@ import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
 import qs.Commons as Commons
 import qs.Ui as Ui
 
-PanelWindow {
+FloatingWindow {
   id: window
+  title: "Stock Ticker settings"
 
   signal saved()
   readonly property color ink: Commons.Color.popups.text
@@ -29,19 +29,17 @@ PanelWindow {
 
   color: "transparent"
   visible: false
-  anchors { top: true; right: true }
-  margins { top: Commons.Style.space(8); right: Commons.Style.space(8) }
-  implicitWidth: Math.min(Commons.Style.space(840), screen ? screen.width - margins.right * 2 : 840)
+  implicitWidth: Math.min(Commons.Style.space(840), screen ? screen.width - Commons.Style.space(16) : 840)
   implicitHeight: Math.min(
     heading.implicitHeight + intro.implicitHeight + (loaded ? form.implicitHeight : 0)
       + footer.implicitHeight + shortcuts.implicitHeight + (statusLabel.visible ? statusLabel.implicitHeight : 0)
       + layout.spacing * (statusLabel.visible ? 5 : 4) + Commons.Style.space(34),
-    screen ? screen.height - margins.top - Commons.Style.space(60) : 700)
-  exclusionMode: ExclusionMode.Normal
-  exclusiveZone: 0
-  WlrLayershell.layer: WlrLayer.Overlay
-  WlrLayershell.namespace: "omarchy-stock-ticker-settings"
-  WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    screen ? screen.height - Commons.Style.space(68) : 700)
+  // A fixed size makes the compositor float it at full size instead of tiling it small.
+  minimumSize: Qt.size(implicitWidth, implicitHeight)
+  maximumSize: minimumSize
+  // Closed by the window manager: reset, or open() would think it is still up.
+  onClosed: visible = false
 
   function open(onScreen) {
     if (visible || busy) return
