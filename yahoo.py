@@ -1,9 +1,25 @@
 """Bounded Yahoo chart fetch shared by fetch.py and configure.py (Python 3 stdlib only)."""
-import http.client, json, socket, threading, time, urllib.parse
+import http.client, json, math, socket, threading, time, urllib.parse
 
 URL = "https://query1.finance.yahoo.com/v8/finance/chart/%s?interval=1m&range=1d"
 MAX_BYTES = 2 * 1024 * 1024  # a 1m/1d chart is ~100 KB; anything near this is wrong
 CHUNK = 64 * 1024
+
+
+def price_points(result):
+    """Usable minute closes, or Yahoo's timestamped last trade without history."""
+    def valid(value):
+        return type(value) in (float, int) and math.isfinite(value) and value > 0
+
+    quotes = (result.get('indicators') or {}).get('quote') or [{}]
+    closes = (quotes[0] or {}).get('close') or []
+    points = [(t, c) for t, c in zip(result.get('timestamp') or [], closes)
+              if valid(t) and valid(c)]
+    if points:
+        return points
+    meta = result.get('meta') or {}
+    t, price = meta.get('regularMarketTime'), meta.get('regularMarketPrice')
+    return [(t, price)] if valid(t) and valid(price) else []
 
 
 def _fetch(url, deadline, state):

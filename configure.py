@@ -113,10 +113,10 @@ def probe(sym):
     """Return (ok, message) by asking Yahoo for the symbol's latest price."""
     try:
         r = yahoo.chart(sym, timeout=10)
-        bars = [c for c in r["indicators"]["quote"][0]["close"] if c is not None]
-        if not bars:
+        points = yahoo.price_points(r)
+        if not points:
             return False, "no price data"
-        return True, "%s %.2f %s" % (sym, r["meta"]["regularMarketPrice"], r["meta"].get("currency", ""))
+        return True, "%s %.2f %s" % (sym, points[-1][1], r["meta"].get("currency", ""))
     except Exception:
         return False, "not found (Canadian: .TO / .CN suffix)"
 

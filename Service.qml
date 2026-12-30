@@ -35,6 +35,10 @@ Item {
   property bool scheduleActive: true   // false outside the configured schedule; hides the strip
   readonly property color upColor: "#3fb950"
   readonly property color downColor: "#f85149"
+  function amount(value) {
+    const text = value.toFixed(4)
+    return text.endsWith("00") ? text.slice(0, -2) : text.endsWith("0") ? text.slice(0, -1) : text
+  }
   // True while any symbol moved past the alert threshold; drives the strip flash.
   readonly property bool anyAlert: quotes.some(q => q.alert)
   readonly property int alertWindowMin: quotes.length && quotes[0].win ? quotes[0].win : 15
@@ -106,7 +110,8 @@ Item {
                   height: strip.height
                   spacing: Style.space(6)
                   leftPadding: Style.space(14)
-                  readonly property bool up: modelData.d5 >= 0
+                  readonly property bool up: modelData.d5 > 0
+                  readonly property bool hasMove: modelData.d5 != null && modelData.pct5 != null
                   readonly property bool alerting: modelData.alert === true
                   readonly property color alertColor: modelData.pctw >= 0 ? root.upColor : root.downColor
                   Rectangle {
@@ -117,11 +122,12 @@ Item {
                     color: Qt.rgba(parent.alertColor.r, parent.alertColor.g, parent.alertColor.b, 0.15 + 0.45 * root.alertLevel)
                   }
                   Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: modelData.s; color: Commons.Color.foreground; font { family: Style.font.family; pixelSize: Style.font.body; bold: true } }
-                  Text { anchors.verticalCenter: parent.verticalCenter; text: modelData.p.toFixed(2); color: Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body } }
+                  Text { anchors.verticalCenter: parent.verticalCenter; text: root.amount(parent.modelData.p); color: Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body } }
                   Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: (up ? "▲ " : "▼ ") + Math.abs(modelData.d5).toFixed(2) + " (" + Math.abs(modelData.pct5).toFixed(2) + "%)"
-                    color: up ? root.upColor : root.downColor
+                    text: !parent.hasMove ? "—" : parent.modelData.d5 === 0 ? "0.00 (0.00%)"
+                      : (parent.up ? "▲ " : "▼ ") + root.amount(Math.abs(parent.modelData.d5)) + " (" + Math.abs(parent.modelData.pct5).toFixed(2) + "%)"
+                    color: !parent.hasMove || parent.modelData.d5 === 0 ? Commons.Color.muted : parent.up ? root.upColor : root.downColor
                     font { family: Style.font.family; pixelSize: Style.font.body }
                   }
                   Text {

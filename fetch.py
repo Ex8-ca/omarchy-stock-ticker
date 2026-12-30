@@ -67,14 +67,32 @@ def symbols():
 def quote(sym):
     try:
         r = yahoo.chart(sym, timeout=15)
-        pts = [(t, c) for t, c in zip(r["timestamp"], r["indicators"]["quote"][0]["close"]) if c is not None]
+        pts = yahoo.price_points(r)
+        if not pts:
+            return None
         last_t, last = pts[-1]
-        ref = next((c for t, c in reversed(pts) if t <= last_t - 300), pts[0][1])
-        d = last - ref
-        refw = next((c for t, c in reversed(pts) if t <= last_t - ALERT_WIN), pts[0][1])
-        pctw = (last - refw) / refw * 100 if refw else 0
-        return {"s": sym, "p": round(last, 2), "d5": round(d, 2), "pct5": round(d / ref * 100, 3) if ref else 0,
-                "pctw": round(pctw, 3), "win": round(ALERT_WIN / 60), "alert": abs(pctw) >= ALERT_PCT}
+        # Use the minute covering the target, never a trade from hours earlier.
+        # Round away chart float noise before comparing fractional-cent moves.
+        digits = 4 if last < 1 or r.get('meta', {}).get('priceHint') == 4 else 2
+        price = round(last, digits)
+
+        def move(seconds):
+            target = last_t - seconds
+            ref = next((c for t, c in reversed(pts) if target - 60 < t <= target), None)
+            if ref is None:
+                return None, None
+            ref = round(ref, digits)
+            if not ref:
+                return None, None
+            delta = round(price - ref, digits)
+            return delta, delta / ref * 100
+
+        d, pct5 = move(300)
+        _, pctw = move(ALERT_WIN)
+        return {"s": sym, "p": price, "asOf": last_t, "d5": d,
+                "pct5": round(pct5, 3) if pct5 is not None else None,
+                "pctw": round(pctw, 3) if pctw is not None else None,
+                "win": round(ALERT_WIN / 60), "alert": pctw is not None and abs(pctw) >= ALERT_PCT}
     except Exception:
         return None
 
