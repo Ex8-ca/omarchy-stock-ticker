@@ -4,7 +4,8 @@ the "feedDown"/"stale" health flags. Per symbol: price, move over the last 5 min
 and the move over the alert window (default 15 min) with alert=true when |pctw| >= threshold (default 5%).
 
 Feeds: Yahoo Finance (default, no key, unofficial), optionally Alpaca or Finnhub with your own key.
-Only the selected feed is used.
+Only the selected feed is used,
+unless "useBackups" is on.
 Config (optional): ~/.config/omarchy/stock-ticker.json
   {"symbols": ["AAPL", ...], "alertPercent": 5, "alertWindowMinutes": 15,
    "schedule": {"start": "06:00", "end": "17:00", "days": ["mon", "tue", "wed", "thu", "fri"]}}
@@ -167,37 +168,62 @@ def stale(sessions, now):
             if start and end and start + STALE_AFTER <= now < end and t >= start]
     return len(last) >= 3 and max(last) < now - STALE_AFTER
 
-def report(syms):
-    """Quotes from the selected source only; nothing is filled in from another one."""
-    errors, sessions, rows = {}, {}, []
-    name = CFG.get("source") if CFG.get("source") in providers.NAMES else "yahoo"
-    keys = providers.load_keys()
-    wanted = [s for s in syms if providers.supports(name, s)]
-    notice = ""
+def ask(name, syms, keys):
+    """One source's answer for syms: (rows by symbol, sessions, errors, why it failed)."""
+    rows, sessions, errors, notice = [], {}, {}, ""
     if not providers.configured(name, keys):
         notice = "has no API key"
-        errors = dict.fromkeys(wanted, notice)
     elif name == "yahoo":
         with ThreadPoolExecutor(8) as ex:
-            rows = list(ex.map(lambda s: quote(s, errors, sessions), wanted))
-    elif wanted:
+            rows = list(ex.map(lambda s: quote(s, errors, sessions), syms))
+        if not any(rows) and any(errors.get(s) != "HTTP 404" for s in syms):
+            notice = "unavailable"
+    else:
         try:
             now = time.time()
-            charts = (providers.alpaca(wanted, keys, now) if name == "alpaca"
-                      else providers.finnhub(wanted, keys, now, ALERT_WIN))
-            rows = [quote(s, errors, sessions, charts[s]) if s in charts else None for s in wanted]
+            charts = (providers.alpaca(syms, keys, now) if name == "alpaca"
+                      else providers.finnhub(syms, keys, now, ALERT_WIN))
+            rows = [quote(s, errors, sessions, charts[s]) if s in charts else None for s in syms]
         except Exception as e:
             notice = providers.reason(e)
-            errors = dict.fromkeys(wanted, notice)
-    quotes = [row for row in rows if row]
-    got = {row["s"] for row in quotes}
-    failed = [s for s in wanted if s not in got]
+    if notice:
+        errors = {s: errors.get(s, notice) for s in syms}
+    return {row["s"]: row for row in rows if row}, sessions, errors, notice
+
+def report(syms):
+    """Quotes from the selected source. Others fill gaps only when "useBackups" is on."""
+    name = CFG.get("source") if CFG.get("source") in providers.NAMES else "yahoo"
+    keys = providers.load_keys()
+    chain = [name]
+    if CFG.get("useBackups") is True:
+        chain += [n for n in ("yahoo", "alpaca", "finnhub") if n != name and providers.configured(n, keys)]
+    found, sessions, errors, covered, notice = {}, {}, {}, set(), ""
+    for source in chain:
+        # Ask a backup about symbols still missing, or silent in an open market.
+        wanted = [s for s in syms if providers.supports(source, s) and (s not in found or found[s]["quiet"])]
+        if not wanted:
+            continue
+        covered.update(wanted)
+        rows, seen, problems, why = ask(source, wanted, keys)
+        errors.update(problems)
+        if source == name:
+            notice = why
+        for sym, row in rows.items():
+            if sym not in found or row["asOf"] > found[sym]["asOf"]:
+                if source != name:
+                    row["via"] = providers.NAMES[source][0]
+                found[sym] = row
+                if sym in seen:
+                    sessions[sym] = seen[sym]
+    quotes = [found[s] for s in syms if s in found]
+    failed = [s for s in syms if s in covered and s not in found]
     # A 404 is a bad symbol, not an outage, unless nothing at all came back.
     broken = sum(errors.get(s) != "HTTP 404" for s in failed)
     return {"active": True, "quotes": quotes, "failed": failed, "order": syms,
-            "unsupported": [s for s in syms if s not in wanted],
+            "unsupported": [s for s in syms if s not in covered],
             "source": providers.NAMES[name], "notice": notice,
-            "feedDown": bool(wanted) and (not quotes or broken * 2 > len(wanted)),
+            "backup": bool(notice) and any("via" in q for q in quotes),
+            "feedDown": bool(covered) and (not quotes or broken * 2 > len(covered)),
             "stale": stale(sessions, time.time()), "wakeAt": wake_at(sessions, time.time())}
 
 if __name__ == "__main__":

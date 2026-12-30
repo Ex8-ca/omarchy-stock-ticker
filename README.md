@@ -41,7 +41,7 @@ While a symbol's regular session is closed it is greyed out and shows the whole 
 
 ### Data source
 
-Pick Yahoo (default, no key), Alpaca or Finnhub in the settings panel. Alpaca and Finnhub need your own free key and cover US stocks and ETFs only. Only the selected source is used: symbols it does not cover are greyed out, and if it fails the strip says so instead of switching. Keys are stored in `~/.config/omarchy/stock-ticker-keys.json`, readable only by you. Alpaca's free prices come from the IEX exchange, so they can differ slightly from the full market. Finnhub's free plan has no minute bars, so 5-minute arrows appear after five minutes of running.
+Pick Yahoo (default, no key), Alpaca or Finnhub in the settings panel. Alpaca and Finnhub need your own free key and cover US stocks and ETFs only. By default only the selected source is used: symbols it does not cover are greyed out, and if it fails the strip says so. Turn on "Use backup sources" to fill those gaps from Yahoo and any other source with a key; backup prices are marked Y, A or F. Keys are stored in `~/.config/omarchy/stock-ticker-keys.json`, readable only by you. Alpaca's free prices come from the IEX exchange, so they can differ slightly from the full market. Finnhub's free plan has no minute bars, so 5-minute arrows appear after five minutes of running.
 
 A symbol with no trade for 10 minutes while its market is open is greyed out with the time of its last trade. A symbol the feeds return nothing for is shown greyed as "no feed".
 

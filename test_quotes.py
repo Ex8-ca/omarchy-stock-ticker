@@ -132,6 +132,16 @@ class SourceTests(unittest.TestCase):
         self.assertEqual([q['s'] for q in r['quotes']], ['AAPL'])
         self.assertEqual((r['unsupported'], r['failed'], r['feedDown']), (['VFV.TO'], [], False))
 
+    def test_backups_fill_gaps_and_are_marked(self):
+        import fetch
+
+        def get_json(url, headers=None, timeout=15):
+            raise ValueError('HTTP 401')
+        with patch.dict(fetch.CFG, {'useBackups': True}):
+            r = self.report('alpaca', ['AAPL', 'VFV.TO'], get_json, lambda s, timeout=15: chart([(1000, 7.0)]))
+        self.assertEqual([(q['s'], q['via']) for q in r['quotes']], [('AAPL', 'Y'), ('VFV.TO', 'Y')])
+        self.assertEqual((r['backup'], r['feedDown'], r['unsupported']), (True, False, []))
+
     def test_rejected_key_is_an_outage_of_that_source(self):
         def get_json(url, headers=None, timeout=15):
             raise ValueError('HTTP 401')

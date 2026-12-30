@@ -20,6 +20,7 @@ FloatingWindow {
   property var days: []
   property string source: "yahoo"
   property var savedKeys: []
+  property bool useBackups: false
   property string payload: ""
   property bool scheduled: false
   property bool loaded: false
@@ -60,7 +61,7 @@ FloatingWindow {
         || end.inputMethodComposing || threshold.inputMethodComposing || duration.inputMethodComposing) return
     restoreFocus = [symbols, start, end, threshold, duration].find(item => item.activeFocus) || symbols
     error = ""
-    payload = JSON.stringify({ revision, symbols: symbols.text, scheduled, source,
+    payload = JSON.stringify({ revision, symbols: symbols.text, scheduled, source, useBackups,
       keys: { alpacaKeyId: alpacaId.text, alpacaSecret: alpacaSecret.text, finnhubKey: finnhubKey.text },
       start: start.text, end: end.text, days, alertPercent: threshold.text,
       alertWindowMinutes: duration.text })
@@ -81,6 +82,7 @@ FloatingWindow {
       const form = reply.form
       revision = form.revision
       source = form.source
+      useBackups = form.useBackups
       savedKeys = form.savedKeys
       alpacaId.text = ""; alpacaSecret.text = ""; finnhubKey.text = ""
       symbols.text = form.symbols
@@ -254,6 +256,18 @@ FloatingWindow {
             }
           }
           Hint { text: strings.t("sourceHint"); Layout.fillWidth: true }
+          Ui.Toggle {
+            label: strings.t("backups")
+            description: strings.t("backupsHint")
+            foreground: window.ink
+            checked: window.useBackups
+            Layout.fillWidth: true
+            Accessible.role: Accessible.CheckBox
+            Accessible.name: label
+            Accessible.checked: checked
+            onClicked: window.useBackups = !window.useBackups
+            onActiveFocusChanged: if (activeFocus) window.reveal(this)
+          }
           Field {
             id: alpacaId
             password: true

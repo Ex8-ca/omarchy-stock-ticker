@@ -42,6 +42,7 @@ Item {
   property var unsupported: []
   property string source: ""
   property string notice: ""          // why the selected source is failing, if it said
+  property bool backup: false         // selected source failing, backups standing in
   readonly property var shown: order.map(s => quotes.find(q => q.s === s)
     || ({ s: s, note: unsupported.includes(s) ? "not on " + source : "no feed" }))
   property int busyTicks: 0
@@ -49,6 +50,7 @@ Item {
     const newest = quotes.reduce((t, q) => Math.max(t, q.asOf || 0), 0)
     const when = newest ? Qt.formatDateTime(new Date(newest * 1000), "ddd HH:mm") : ""
     if (problem === "down") return "⚠ " + source + " feed " + (notice || "not working") + (when ? " — old prices from " + when : " — no prices")
+    if (backup) return "⚠ " + source + " feed " + notice + " — showing backup prices"
     if (problem === "stale") return "⚠ " + source + " feed not updating — last trade " + when
     if (failedSymbols.length) return "⚠ No data: " + failedSymbols.slice(0, 3).join(", ") + (failedSymbols.length > 3 ? " +" + (failedSymbols.length - 3) : "")
     return ""
@@ -76,7 +78,7 @@ Item {
     if (!r || !Array.isArray(r.quotes)) { setHealth("down"); return }
     scheduleActive = r.active !== false
     if (!scheduleActive) {
-      quotes = []; failedSymbols = []; order = []; problem = ""; badPolls = 0
+      quotes = []; failedSymbols = []; order = []; backup = false; problem = ""; badPolls = 0
       return
     }
     // During an outage keep the last good prices, labelled as old.
@@ -84,6 +86,8 @@ Item {
     if (r.source !== source) { quotes = []; problem = ""; badPolls = 0 }
     source = r.source; notice = r.notice || ""
     order = r.order || []; unsupported = r.unsupported || []
+    if (r.backup === true && !backup) notify("normal", source + " feed " + notice, "Showing prices from your backup sources.")
+    backup = r.backup === true
     if (!r.feedDown) { quotes = r.quotes; failedSymbols = r.failed || [] }
     else if (!quotes.length) quotes = r.quotes
     if (r.wakeAt) {
@@ -192,6 +196,14 @@ Item {
                   }
                   Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: modelData.s; color: parent.live ? Commons.Color.foreground : Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body; bold: true } }
                   Text { anchors.verticalCenter: parent.verticalCenter; visible: !parent.missing; text: parent.missing ? "" : root.amount(parent.modelData.p); color: parent.live ? Commons.Color.foreground : Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body } }
+                  Text {
+                    // which backup supplied this price: Y, A or F
+                    visible: !!parent.modelData.via
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: parent.modelData.via || ""
+                    color: Commons.Color.muted
+                    font { family: Style.font.family; pixelSize: Style.font.bodySmall }
+                  }
                   Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: parent.missing ? parent.modelData.note

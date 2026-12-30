@@ -48,6 +48,7 @@ def read_form():
     return {
         'revision': revision,
         'source': config.get('source') if config.get('source') in SOURCES else 'yahoo',
+        'useBackups': config.get('useBackups') is True,
         'savedKeys': [name for name in KEY_NAMES if read_keys().get(name)],
         'symbols': ', '.join(map(str, symbols)) if isinstance(symbols, list) else '',
         'scheduled': scheduled,
@@ -110,6 +111,8 @@ def edited_config(config, form):
     config['symbols'] = symbols
     if form.get('source') in SOURCES:
         config['source'] = form['source']
+    if 'useBackups' in form:
+        config['useBackups'] = form['useBackups'] is True
     config['alertPercent'] = positive(form['alertPercent'], 'Alert threshold')
     config['alertWindowMinutes'] = positive(form['alertWindowMinutes'], 'Alert window')
     if form['scheduled']:
