@@ -35,7 +35,9 @@ Optional `~/.config/omarchy/stock-ticker.json` (default is a list of ~17 large c
 { "symbols": ["AAPL", "NVDA", "TSLA", "SPY"] }
 ```
 
-Quotes refresh every 60 seconds.
+Quotes refresh every 60 seconds. Prices are in the listing's currency (for example, CAD for `.TO` and `.CN`). Before the open, the strip shows the last regular session, not premarket trades.
+
+When Yahoo provides a timestamped last price but no minute bars, the ticker still shows the price. A dash instead of an arrow means there is no comparable trade in the five-minute reference minute. Move alerts also require a trade in the corresponding reference minute. This avoids treating a gap of hours between trades as a five-minute move.
 
 ## Settings panel
 
