@@ -183,7 +183,7 @@ Item {
                     color: Qt.rgba(parent.alertColor.r, parent.alertColor.g, parent.alertColor.b, 0.15 + 0.45 * root.alertLevel)
                   }
                   Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: modelData.s; color: parent.live ? Commons.Color.foreground : Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body; bold: true } }
-                  Text { anchors.verticalCenter: parent.verticalCenter; text: root.amount(parent.modelData.p); color: Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body } }
+                  Text { anchors.verticalCenter: parent.verticalCenter; text: root.amount(parent.modelData.p); color: parent.live ? Commons.Color.foreground : Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body } }
                   Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: !parent.hasMove ? "—" : parent.move === 0 ? "0.00 (0.00%)"
