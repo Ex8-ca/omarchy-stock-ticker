@@ -33,6 +33,51 @@ Item {
 
   property var quotes: []
   property bool scheduleActive: true   // false outside the configured schedule; hides the strip
+  // Feed health. Two bad polls in a row raise the warning, so one blip does not.
+  property int badPolls: 0
+  property string problem: ""          // "", "down" or "stale"
+  property var failedSymbols: []
+  property int busyTicks: 0
+  readonly property string warning: {
+    const newest = quotes.reduce((t, q) => Math.max(t, q.asOf || 0), 0)
+    const when = newest ? Qt.formatDateTime(new Date(newest * 1000), "ddd HH:mm") : ""
+    if (problem === "down") return "⚠ Yahoo Finance feed not working" + (when ? " — old prices from " + when : " — no prices")
+    if (problem === "stale") return "⚠ Yahoo Finance feed not updating — last trade " + when
+    if (failedSymbols.length) return "⚠ No data: " + failedSymbols.slice(0, 3).join(", ") + (failedSymbols.length > 3 ? " +" + (failedSymbols.length - 3) : "")
+    return ""
+  }
+  function notify(urgency, title, body) {
+    Quickshell.execDetached(["notify-send", "-a", "Stock Ticker", "-u", urgency, title, body])
+  }
+  function setHealth(kind) {
+    if (!kind) {
+      badPolls = 0
+      if (problem) notify("normal", "Stock feed recovered", "Yahoo Finance prices are updating again.")
+      problem = ""
+      return
+    }
+    badPolls += 1
+    if (badPolls < 2 || problem === kind) return
+    problem = kind
+    notify("critical", kind === "down" ? "Stock feed not working" : "Stock feed not updating",
+      kind === "down" ? "Yahoo Finance is not returning prices. Check your internet connection; the ticker keeps retrying."
+                      : "Yahoo Finance has sent no new trades for over 20 minutes.")
+  }
+  function handle(text) {
+    let r = null
+    try { r = JSON.parse(text) } catch (e) {}
+    if (!r || !Array.isArray(r.quotes)) { setHealth("down"); return }
+    scheduleActive = r.active !== false
+    if (!scheduleActive) {
+      quotes = []; failedSymbols = []; problem = ""; badPolls = 0
+      return
+    }
+    // During an outage keep the last good prices, labelled as old.
+    if (!r.feedDown) { quotes = r.quotes; failedSymbols = r.failed || [] }
+    else if (!quotes.length) quotes = r.quotes
+    setHealth(r.feedDown ? "down" : r.stale ? "stale" : "")
+  }
+
   readonly property color upColor: "#3fb950"
   readonly property color downColor: "#f85149"
   function amount(value) {
@@ -57,15 +102,7 @@ Item {
     id: fetcher
     command: ["python3", decodeURIComponent(Qt.resolvedUrl("fetch.py").toString().replace(/^file:\/\//, ""))]
     stdout: StdioCollector {
-      onStreamFinished: {
-        if (root.refreshPending) return
-        try {
-          const r = JSON.parse(text)
-          root.scheduleActive = r.active !== false
-          if (!root.scheduleActive) root.quotes = []
-          else if (r.quotes && r.quotes.length) root.quotes = r.quotes
-        } catch (e) {}
-      }
+      onStreamFinished: if (!root.refreshPending) root.handle(text)
     }
     onExited: if (root.refreshPending) Qt.callLater(function() {
       root.refreshPending = false
@@ -75,7 +112,11 @@ Item {
   Timer {
     id: refreshTimer
     interval: 60000; running: true; repeat: true
-    onTriggered: if (!fetcher.running) fetcher.running = true
+    onTriggered: {
+      if (!fetcher.running) { root.busyTicks = 0; fetcher.running = true }
+      // 100 symbols at the 15 s deadline finish within 4 ticks; beyond that it is hung.
+      else if (++root.busyTicks >= 4) fetcher.running = false
+    }
   }
   Component.onCompleted: fetcher.running = true
 
@@ -90,7 +131,7 @@ Item {
       color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.9)
       WlrLayershell.namespace: "omarchy-stock-ticker"
       WlrLayershell.layer: WlrLayer.Top
-      visible: root.quotes.length > 0
+      visible: root.scheduleActive && (root.quotes.length > 0 || root.warning !== "")
 
       Item {
         anchors.fill: parent
@@ -160,6 +201,22 @@ Item {
             from: 0; to: -strip.scrollWidth
             duration: Math.max(1000, strip.scrollWidth * 18)
             loops: Animation.Infinite
+          }
+        }
+
+        Rectangle {
+          // Pinned over the left edge so the warning never scrolls away.
+          visible: root.warning !== ""
+          height: parent.height
+          width: warningText.implicitWidth + Style.space(24)
+          color: Commons.Color.background
+          Text {
+            id: warningText
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: root.warning
+            color: root.downColor
+            font { family: Style.font.family; pixelSize: Style.font.body; bold: true }
           }
         }
 

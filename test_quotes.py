@@ -70,3 +70,33 @@ class QuoteTests(unittest.TestCase):
         self.assertFalse(rows[0]['alert'])
         with patch.object(yahoo, 'chart', return_value=response):
             self.assertEqual(configure.probe('TEST'), (True, 'TEST 1.25 USD'))
+
+
+class FeedHealthTests(unittest.TestCase):
+    def report(self, outcomes):
+        import fetch
+
+        def fake(sym, timeout=15):
+            if outcomes[sym]:
+                raise ValueError(outcomes[sym])
+            return chart([(1000, 1.0)])
+
+        with patch.object(yahoo, 'chart', side_effect=fake), patch.object(fetch.yahoo, 'chart', side_effect=fake):
+            return fetch.report(list(outcomes))
+
+    def test_outage_and_bad_symbol(self):
+        self.assertTrue(self.report({'A': 'HTTP 429', 'B': 'timed out'})['feedDown'])
+        self.assertTrue(self.report({'A': 'HTTP 404'})['feedDown'])
+        r = self.report({'A': None, 'B': 'HTTP 404', 'C': 'HTTP 404'})
+        self.assertFalse(r['feedDown'])
+        self.assertEqual(r['failed'], ['B', 'C'])
+
+    def test_stale_only_after_trading_today(self):
+        import fetch
+        now, start, end = 10000, 1000, 20000
+        rows = lambda t: {s: (start, end, t) for s in 'ABC'}
+        self.assertTrue(fetch.stale(rows(5000), now))
+        self.assertFalse(fetch.stale(rows(9500), now))
+        self.assertFalse(fetch.stale(rows(500), now))    # holiday: no trade since open
+        self.assertFalse(fetch.stale(rows(5000), 30000))  # market closed
+

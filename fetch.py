@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Print {"active": bool, "quotes": [{s, p, d5, pct5, pctw, alert}]}. Per symbol: price, move over the last 5 minutes,
+"""Print {"active": bool, "quotes": [{s, p, d5, pct5, pctw, alert}]}. Also "failed" symbols and
+the "feedDown"/"stale" health flags. Per symbol: price, move over the last 5 minutes,
 and the move over the alert window (default 15 min) with alert=true when |pctw| >= threshold (default 5%).
 
 Feed: Yahoo Finance's public 1-minute chart endpoint (no API key, unofficial, may change).
@@ -8,7 +9,7 @@ Config (optional): ~/.config/omarchy/stock-ticker.json
    "schedule": {"start": "06:00", "end": "17:00", "days": ["mon", "tue", "wed", "thu", "fri"]}}
 Schedule (optional, local time): outside it, active=false and no requests are made. Omit for always on.
 """
-import datetime, json, os
+import datetime, json, os, time
 from concurrent.futures import ThreadPoolExecutor
 
 import yahoo
@@ -64,13 +65,18 @@ def symbols():
         return [str(x).upper() for x in s][:100]
     return DEFAULT
 
-def quote(sym):
+STALE_AFTER = 20 * 60  # covers Yahoo's usual 15-minute exchange delay
+
+def quote(sym, errors=None, sessions=None):
     try:
         r = yahoo.chart(sym, timeout=15)
         pts = yahoo.price_points(r)
         if not pts:
-            return None
+            raise ValueError("no price data")
         last_t, last = pts[-1]
+        if sessions is not None:
+            period = ((r.get('meta') or {}).get('currentTradingPeriod') or {}).get('regular') or {}
+            sessions[sym] = (period.get('start'), period.get('end'), last_t)
         # Use the minute covering the target, never a trade from hours earlier.
         # Round away chart float noise before comparing fractional-cent moves.
         digits = 4 if last < 1 or r.get('meta', {}).get('priceHint') == 4 else 2
@@ -93,11 +99,32 @@ def quote(sym):
                 "pct5": round(pct5, 3) if pct5 is not None else None,
                 "pctw": round(pctw, 3) if pctw is not None else None,
                 "win": round(ALERT_WIN / 60), "alert": pctw is not None and abs(pctw) >= ALERT_PCT}
-    except Exception:
+    except Exception as e:
+        if errors is not None:
+            errors[sym] = str(e)
         return None
+
+def stale(sessions, now):
+    """True when open markets traded today but nothing has updated lately.
+
+    Needs 3+ symbols so one illiquid listing cannot trip it, and a trade since the
+    open so an exchange holiday does not look like a frozen feed.
+    """
+    last = [t for start, end, t in sessions.values()
+            if start and end and start + STALE_AFTER <= now < end and t >= start]
+    return len(last) >= 3 and max(last) < now - STALE_AFTER
+
+def report(syms):
+    errors, sessions = {}, {}
+    with ThreadPoolExecutor(8) as ex:
+        quotes = [q for q in ex.map(lambda s: quote(s, errors, sessions), syms) if q]
+    # A 404 is a bad symbol, not an outage, unless nothing at all came back.
+    broken = sum(e != "HTTP 404" for e in errors.values())
+    return {"active": True, "quotes": quotes, "failed": [s for s in syms if s in errors],
+            "feedDown": not quotes or broken * 2 > len(syms),
+            "stale": stale(sessions, time.time())}
 
 if not active():
     print(json.dumps({"active": False, "quotes": []}))
 else:
-    with ThreadPoolExecutor(8) as ex:
-        print(json.dumps({"active": True, "quotes": [q for q in ex.map(quote, symbols()) if q]}))
+    print(json.dumps(report(symbols())))
