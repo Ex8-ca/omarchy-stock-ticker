@@ -81,6 +81,10 @@ Item {
     }
     if (!r.feedDown) { quotes = r.quotes; failedSymbols = r.failed || [] }
     else if (!quotes.length) quotes = r.quotes
+    if (r.wakeAt) {
+      openTimer.interval = Math.max(1000, r.wakeAt * 1000 - Date.now())
+      openTimer.restart()
+    }
     setHealth(r.feedDown ? "down" : r.stale ? "stale" : "")
   }
 
@@ -114,6 +118,11 @@ Item {
       root.refreshPending = false
       fetcher.running = true
     })
+  }
+  // One-off poll just after the market opens, between the minute ticks.
+  Timer {
+    id: openTimer
+    onTriggered: root.refreshAfterSave()
   }
   Timer {
     id: refreshTimer

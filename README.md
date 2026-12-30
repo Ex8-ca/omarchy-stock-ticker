@@ -37,7 +37,7 @@ Optional `~/.config/omarchy/stock-ticker.json` (default is a list of ~17 large c
 
 If Yahoo Finance stops returning prices (or most requests fail) for two polls in a row, a red warning is pinned to the strip, a desktop notification is sent, and the last good prices stay visible with their time. The same happens if open markets traded today but nothing has updated for 20 minutes. A second notification follows on recovery. Individual symbols with no data are named on the strip.
 
-While a symbol's regular session is closed it is greyed out and shows the whole day's change from the previous close. Once its market opens and trades, it turns red/green with the 5-minute move (for the first five minutes, the move since the open).
+While a symbol's regular session is closed it is greyed out and shows the whole day's change from the previous close. Once its market opens and trades, it turns red/green with the 5-minute move (for the first five minutes, the move from the opening price, first shown about 5 seconds after the open).
 
 ### Data source
 

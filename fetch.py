@@ -80,6 +80,19 @@ def market_open(meta, last_t, now):
         return True
     return start <= now < end and last_t >= start
 
+def opening_price(r, opened):
+    """Open of today's first minute bar."""
+    bars = ((r.get('indicators') or {}).get('quote') or [{}])[0] or {}
+    return next((o for t, o in zip(r.get('timestamp') or [], bars.get('open') or []) if o and t >= opened), None)
+
+# Extra polls just after an open; late symbols are picked up by the second and third.
+AFTER_OPEN = (5, 20, 40)
+
+def wake_at(sessions, now):
+    """Next just-after-open poll due within the hour, or None."""
+    due = [start + s for start, _, _ in sessions.values() if start for s in AFTER_OPEN]
+    return min((t for t in due if now < t <= now + 3600), default=None)
+
 def quote(sym, errors=None, sessions=None, chart=None):
     try:
         r = chart if chart is not None else yahoo.chart(sym, timeout=15)
@@ -110,11 +123,12 @@ def quote(sym, errors=None, sessions=None, chart=None):
         live = market_open(meta, last_t, time.time())
         d, pct5 = move(300)
         _, pctw = move(ALERT_WIN)
-        # In the first five minutes there is nothing 5 minutes old: measure from the open.
+        # In the first five minutes there is nothing 5 minutes old: measure from the opening price.
         opened = ((meta.get('currentTradingPeriod') or {}).get('regular') or {}).get('start')
-        if live and d is None and opened and last_t - 300 < opened and pts[0][0] < last_t:
-            ref = round(pts[0][1], digits)
-            if ref:
+        if live and d is None and opened and last_t - 300 < opened:
+            first = meta.get('regularMarketOpen') or opening_price(r, opened)
+            if first:
+                ref = round(first, digits)
                 d = round(price - ref, digits)
                 pct5 = d / ref * 100
         day = day_pct = None
@@ -196,7 +210,7 @@ def report(syms):
                                         ", ".join(providers.NAMES[n] for n in order if n in used))
     return {"active": True, "quotes": quotes, "failed": failed, "fallback": fallback,
             "feedDown": not quotes or broken * 2 > len(syms),
-            "stale": stale(sessions, time.time())}
+            "stale": stale(sessions, time.time()), "wakeAt": wake_at(sessions, time.time())}
 
 if __name__ == "__main__":
     print(json.dumps(report(symbols()) if active() else {"active": False, "quotes": []}))

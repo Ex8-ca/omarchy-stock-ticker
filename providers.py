@@ -45,8 +45,8 @@ def stamp(text):
     return int(datetime.datetime.fromisoformat(text[:19] + "+00:00").timestamp())
 
 
-def result(points, price, traded, previous, now):
-    return {"meta": {"regularMarketPrice": price, "regularMarketTime": traded,
+def result(points, price, traded, previous, now, opened=None):
+    return {"meta": {"regularMarketOpen": opened, "regularMarketPrice": price, "regularMarketTime": traded,
                      "previousClose": previous, "currentTradingPeriod": us_session(now)},
             "timestamp": [t for t, _ in points],
             "indicators": {"quote": [{"close": [c for _, c in points]}]}}
@@ -77,7 +77,7 @@ def alpaca(syms, keys, now):
         if trade and daily and prior:
             traded = stamp(trade["t"])
             points = bars.get(name) or [(traded, trade["p"])]
-            out[sym] = result(points, daily["c"], traded, prior["c"], now)
+            out[sym] = result(points, daily["c"], traded, prior["c"], now, daily.get("o"))
     return out
 
 
@@ -108,7 +108,7 @@ def finnhub(syms, keys, now, window):
         if not points or q["t"] > points[-1][0]:
             points.append([q["t"], q["c"]])
         history[sym] = points
-        out[sym] = result(points, q["c"], q["t"], q.get("pc"), now)
+        out[sym] = result(points, q["c"], q["t"], q.get("pc"), now, q.get("o"))
     errors = [e for _, _, e in replies if e]
     if not out and errors:
         raise errors[0]

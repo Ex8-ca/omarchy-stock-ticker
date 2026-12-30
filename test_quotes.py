@@ -79,10 +79,17 @@ class ClosedMarketTests(unittest.TestCase):
                             regularMarketPrice=102, previousClose=100))
         return row
 
-    def test_first_minutes_measure_from_the_open(self):
-        period = {'regular': {'start': 1000, 'end': 4102444800}}
-        row, = quotes(chart([(1000, 100), (1120, 102)], currentTradingPeriod=period))
-        self.assertEqual((row['d5'], row['pct5']), (2, 2))
+    def test_move_shows_seconds_after_the_open(self):
+        response = chart([(1000, 101)], currentTradingPeriod={'regular': {'start': 1000, 'end': 4102444800}})
+        response['indicators']['quote'][0]['open'] = [100]
+        row, = quotes(response)
+        self.assertEqual((row['d5'], row['pct5']), (1, 1))
+
+    def test_extra_polls_follow_the_open(self):
+        import fetch
+        sessions = {'A': (1000, 2000, 900)}
+        self.assertEqual([fetch.wake_at(sessions, now) for now in (900, 1006, 1021, 1041)],
+                         [1005, 1020, 1040, None])
 
     def test_closed_shows_official_close_and_day_change(self):
         row = self.quote(500, 1400)
