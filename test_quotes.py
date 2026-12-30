@@ -121,45 +121,22 @@ class SourceTests(unittest.TestCase):
                 patch.object(yahoo, 'chart', side_effect=yahoo_chart):
             return fetch.report(syms)
 
-    def test_chosen_source_with_yahoo_for_other_markets(self):
+    def test_other_markets_are_unsupported_not_filled_from_yahoo(self):
         def get_json(url, headers=None, timeout=15):
             self.assertEqual(headers['X-Finnhub-Token'], 'test-finnhub')
             return {'c': 50.0, 'pc': 40.0, 't': 1000}
-        r = self.report('finnhub', ['AAPL', 'VFV.TO'], get_json, lambda s, timeout=15: chart([(1000, 7.0)]))
-        self.assertEqual([(q['s'], q['p']) for q in r['quotes']], [('AAPL', 50.0), ('VFV.TO', 7.0)])
-        self.assertEqual(r['fallback'], '')
 
-    def test_rejected_key_falls_back_and_says_so(self):
+        def yahoo_chart(s, timeout=15):
+            self.fail('Yahoo must not be asked')
+        r = self.report('finnhub', ['AAPL', 'VFV.TO'], get_json, yahoo_chart)
+        self.assertEqual([q['s'] for q in r['quotes']], ['AAPL'])
+        self.assertEqual((r['unsupported'], r['failed'], r['feedDown']), (['VFV.TO'], [], False))
+
+    def test_rejected_key_is_an_outage_of_that_source(self):
         def get_json(url, headers=None, timeout=15):
             raise ValueError('HTTP 401')
         r = self.report('alpaca', ['AAPL'], get_json, lambda s, timeout=15: chart([(1000, 7.0)]))
-        self.assertEqual(r['fallback'], 'Alpaca rejected the key — using Yahoo')
-        self.assertFalse(r['feedDown'])
-
-    def test_quiet_iex_symbol_is_taken_from_yahoo(self):
-        import providers
-
-        def get_json(url, headers=None, timeout=15):
-            if 'snapshots' in url:
-                return {'AAPL': {'latestTrade': {'t': '2026-12-29T20:59:00Z', 'p': 9.0},
-                                 'dailyBar': {'c': 9.0}, 'prevDailyBar': {'c': 8.0}}}
-            return {'bars': {}}
-        with patch.object(providers.yahoo, 'get_json', side_effect=get_json):
-            mid_session = providers.stamp('2026-12-30T15:00:00')
-            self.assertEqual(providers.alpaca(['AAPL'], self.KEYS, mid_session), {})
-
-    def test_yahoo_outage_uses_alpaca(self):
-        def get_json(url, headers=None, timeout=15):
-            if 'snapshots' in url:
-                return {'AAPL': {'latestTrade': {'t': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'p': 9.0},
-                                 'dailyBar': {'c': 9.0}, 'prevDailyBar': {'c': 8.0}}}
-            return {'bars': {}, 'next_page_token': None}
-
-        def down(s, timeout=15):
-            raise TimeoutError('timed out')
-        r = self.report('yahoo', ['AAPL'], get_json, down)
-        self.assertEqual(r['quotes'][0]['p'], 9.0)
-        self.assertEqual(r['fallback'], 'Yahoo unavailable — using Alpaca')
+        self.assertEqual((r['quotes'], r['notice'], r['feedDown']), ([], 'rejected the key', True))
 
 
 class FeedHealthTests(unittest.TestCase):

@@ -27,7 +27,7 @@
   "saving": "Saving settings…",
   "helperError": "Could not read a reply from the settings helper.",
   "source": "Data source",
-  "sourceHint": "Yahoo needs no key. Alpaca and Finnhub need your own free key and cover US symbols only. Any source with a key is also used as a backup. Leave a key blank to keep it; enter - to remove it.",
+  "sourceHint": "Only this source is used. Yahoo needs no key. Alpaca and Finnhub need your own free key and cover US symbols only; other symbols are greyed out. Leave a key blank to keep it; enter - to remove it.",
   "alpacaId": "Alpaca key ID",
   "alpacaSecret": "Alpaca secret key",
   "finnhubKey": "Finnhub API key",

@@ -37,16 +37,19 @@ Item {
   property int badPolls: 0
   property string problem: ""          // "", "down" or "stale"
   property var failedSymbols: []
-  // Symbols with no data stay on the strip, greyed, instead of vanishing.
-  readonly property var shown: quotes.concat(failedSymbols.filter(s => !quotes.some(q => q.s === s)).map(s => ({ s: s })))
-  property string fallback: ""        // set while a backup feed stands in for the chosen one
+  // Symbols without data stay on the strip in watchlist order, greyed, with the reason.
+  property var order: []
+  property var unsupported: []
+  property string source: ""
+  property string notice: ""          // why the selected source is failing, if it said
+  readonly property var shown: order.map(s => quotes.find(q => q.s === s)
+    || ({ s: s, note: unsupported.includes(s) ? "not on " + source : "no feed" }))
   property int busyTicks: 0
   readonly property string warning: {
     const newest = quotes.reduce((t, q) => Math.max(t, q.asOf || 0), 0)
     const when = newest ? Qt.formatDateTime(new Date(newest * 1000), "ddd HH:mm") : ""
-    if (problem === "down") return "⚠ Stock price feed not working" + (when ? " — old prices from " + when : " — no prices")
-    if (problem === "stale") return "⚠ Stock price feed not updating — last trade " + when
-    if (fallback) return "⚠ " + fallback + (failedSymbols.length ? " · " + failedSymbols.length + " without data" : "")
+    if (problem === "down") return "⚠ " + source + " feed " + (notice || "not working") + (when ? " — old prices from " + when : " — no prices")
+    if (problem === "stale") return "⚠ " + source + " feed not updating — last trade " + when
     if (failedSymbols.length) return "⚠ No data: " + failedSymbols.slice(0, 3).join(", ") + (failedSymbols.length > 3 ? " +" + (failedSymbols.length - 3) : "")
     return ""
   }
@@ -64,7 +67,7 @@ Item {
     if (badPolls < 2 || problem === kind) return
     problem = kind
     notify("critical", kind === "down" ? "Stock feed not working" : "Stock feed not updating",
-      kind === "down" ? "No price feed is returning data. Check your internet connection; the ticker keeps retrying."
+      kind === "down" ? source + " is not returning data. Check your internet connection; the ticker keeps retrying."
                       : "The price feed has sent no new trades for over 20 minutes.")
   }
   function handle(text) {
@@ -73,14 +76,14 @@ Item {
     if (!r || !Array.isArray(r.quotes)) { setHealth("down"); return }
     scheduleActive = r.active !== false
     if (!scheduleActive) {
-      quotes = []; failedSymbols = []; fallback = ""; problem = ""; badPolls = 0
+      quotes = []; failedSymbols = []; order = []; problem = ""; badPolls = 0
       return
     }
     // During an outage keep the last good prices, labelled as old.
-    if ((r.fallback || "") !== fallback) {
-      if (r.fallback) notify("normal", "Stock feed switched", r.fallback)
-      fallback = r.fallback || ""
-    }
+    // Never leave another source's prices on screen after a switch.
+    if (r.source !== source) { quotes = []; problem = ""; badPolls = 0 }
+    source = r.source; notice = r.notice || ""
+    order = r.order || []; unsupported = r.unsupported || []
     if (!r.feedDown) { quotes = r.quotes; failedSymbols = r.failed || [] }
     else if (!quotes.length) quotes = r.quotes
     if (r.wakeAt) {
@@ -170,6 +173,7 @@ Item {
                   leftPadding: Style.space(14)
                   // Grey with the day's change while closed; red/green 5-minute moves while open.
                   readonly property bool missing: modelData.p === undefined
+                  // (greyed: no data from the selected source)
                   readonly property bool quiet: modelData.quiet === true
                   readonly property bool live: !missing && !quiet && modelData.live !== false && root.problem === ""
                   readonly property bool closed: modelData.live === false
@@ -190,8 +194,8 @@ Item {
                   Text { anchors.verticalCenter: parent.verticalCenter; visible: !parent.missing; text: parent.missing ? "" : root.amount(parent.modelData.p); color: parent.live ? Commons.Color.foreground : Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body } }
                   Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: parent.missing ? "no feed"
-                      : parent.quiet ? "no trades since " + Qt.formatDateTime(new Date(parent.modelData.asOf * 1000), "HH:mm")
+                    text: parent.missing ? parent.modelData.note
+                      : parent.quiet ? "no trades since " + Qt.formatDateTime(new Date(parent.modelData.asOf * 1000), (Date.now() / 1000 - parent.modelData.asOf > 43200 ? "ddd HH:mm" : "HH:mm"))
                       : !parent.hasMove ? "—" : parent.move === 0 ? "0.00 (0.00%)"
                       : (parent.up ? "▲ " : "▼ ") + root.amount(Math.abs(parent.move)) + " (" + Math.abs(parent.movePct).toFixed(2) + "%)"
                     color: !parent.live || !parent.hasMove || parent.move === 0 ? Commons.Color.muted : parent.up ? root.upColor : root.downColor
