@@ -20,12 +20,12 @@ components:
   settings-panel:
     backgroundColor: "{colors.background}"
     textColor: "{colors.primary}"
-    width: 460px
+    width: 840px
 ---
 
 ## Overview
 
-Draw on [Omarchy Markets' settings panel](https://github.com/CostaFot/omarchy-markets/blob/main/assets/screenshots/settings.png): compact vertical form, bordered toggle, muted field hints, and a clear Save/Cancel footer. Reimplement the interaction for the ticker; do not import its source, screenshots, provider options, or assets.
+Draw on [Omarchy Markets' settings panel](https://github.com/CostaFot/omarchy-markets/blob/main/assets/screenshots/settings.png): compact form, bordered toggle, muted field hints, and a clear Save/Cancel footer. Reimplement the interaction for the ticker; do not import its source, screenshots, provider options, or assets.
 
 ## Colors
 
@@ -37,7 +37,7 @@ Use `Style.font` for the heading, body, and helper text. Use visible field label
 
 ## Layout
 
-A single scrollable column contains Watchlist, Schedule, and Move alerts. Keep the footer reachable when content grows or the window shrinks. Right-click the strip to open the panel; provide an IPC command for when the strip is hidden or has no quotes. Tab follows the form, Escape cancels, and Ctrl+Enter saves.
+A normal floating window, so other windows stay usable. Two columns (one when narrow): Watchlist and Data source on the left, Schedule and Move alerts on the right. Keep the footer reachable when content grows or the window shrinks. Right-click the strip to open the panel; provide an IPC command for when the strip is hidden or has no quotes. Tab follows the form, Escape cancels, and Ctrl+Enter saves.
 
 ## Components
 

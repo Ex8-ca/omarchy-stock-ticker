@@ -1,10 +1,14 @@
 # Stock Ticker
 
-A scrolling stock ticker docked just under the Omarchy bar. Each symbol shows its price and a green ▲ / red ▼ with the move over the last 5 minutes. Colors and font follow your Omarchy theme.
+A scrolling stock ticker docked just under the Omarchy bar. Each symbol shows its price and a green ▲ / red ▼ with the move over the last 5 minutes. Colors and font follow your Omarchy theme. Choose Yahoo, Alpaca or Finnhub as the data source, with optional backups.
+
+![The ticker scrolling under the bar](docs/ticker.gif)
+
+*Recorded with a demo watchlist. A small **Y** marks a price supplied by the Yahoo backup.*
 
 ## Install
 
-Requires Omarchy Shell (tested on Omarchy 4.6.1), Python 3, and internet access for Yahoo Finance. The helpers use Python's standard library; no API key or extra Python packages are required. Licensed under [MIT](LICENSE).
+Requires Omarchy Shell (tested on Omarchy 4.6.1), Python 3, and internet access. The helpers use Python's standard library; no extra Python packages are required, and the default Yahoo source needs no API key. Licensed under [MIT](LICENSE).
 
 ```sh
 omarchy plugin add https://github.com/ex8-ca/omarchy-stock-ticker.git --enable
@@ -39,10 +43,6 @@ If the selected source stops returning prices (or most requests fail) for two po
 
 While a symbol's regular session is closed it is greyed out and shows the whole day's change from the previous close. Once its market opens and trades, it turns red/green with the 5-minute move (for the first five minutes, the move from the opening price, first shown about 5 seconds after the open).
 
-### Data source
-
-Pick Yahoo (default, no key), Alpaca or Finnhub in the settings panel. Alpaca and Finnhub need your own free key and cover US stocks and ETFs only. By default only the selected source is used: symbols it does not cover are greyed out, and if it fails the strip says so. Turn on "Use backup sources" to fill those gaps from Yahoo and any other source with a key; backup prices are marked Y, A or F. Keys are stored in `~/.config/omarchy/stock-ticker-keys.json`, readable only by you. Alpaca's free prices come from the IEX exchange, so they can differ slightly from the full market. Finnhub's free plan has no minute bars, so 5-minute arrows appear after five minutes of running.
-
 A symbol with no trade for 10 minutes while its market is open is greyed out with the time of its last trade. A symbol the feeds return nothing for is shown greyed as "no feed".
 
 Quotes refresh every 60 seconds. Prices are in the listing's currency (for example, CAD for `.TO` and `.CN`). Before the open, the strip shows the last regular session, not premarket trades.
@@ -51,7 +51,7 @@ When Yahoo provides a timestamped last price but no minute bars, the ticker stil
 
 ## Settings panel
 
-Right-click the scrolling strip to open a native Omarchy settings panel. Edit the watchlist, the optional schedule, and move alerts, then select **Save**. Use **Tab** to move between controls, **Ctrl+Enter** to save, or **Esc** to discard unsaved changes. The ticker starts a refresh after saving.
+Right-click the scrolling strip to open the settings window. Edit the watchlist, data source, optional schedule, and move alerts, then select **Save**. Use **Tab** to move between controls, **Ctrl+Enter** to save, or **Esc** to discard unsaved changes. The ticker starts a refresh after saving.
 
 If the strip is hidden or has no quotes, open the panel from a terminal:
 
@@ -63,7 +63,7 @@ The panel uses the existing `~/.config/omarchy/stock-ticker.json` and preserves 
 
 Panel layout inspired by [Omarchy Markets](https://github.com/CostaFot/omarchy-markets).
 
-![Stock Ticker settings panel with the schedule enabled](docs/settings.png)
+![Stock Ticker settings with Alpaca selected and backup sources on](docs/settings.png)
 
 ### Terminal fallback
 
@@ -98,13 +98,25 @@ If a symbol moves 5% or more over a 15-minute window (up or down), its entry in 
 
 With reduced motion enabled in your theme the highlight stays steady instead of flashing.
 
-## Data source and privacy
+## Data sources
 
-Quotes come from Yahoo Finance's public, unofficial chart endpoint (no API key), one request per symbol per minute, from `fetch.py` (Python 3 stdlib only). Data may be delayed and the endpoint can change or rate-limit. Outside market hours the arrows show the move across the last 5 minutes of the most recent session. Not financial advice.
+Pick one in the settings window:
 
-Requests go through the shared `yahoo.py` helper (also used by the terminal editor's symbol check). It caps each response at 2 MiB and enforces a total 15-second deadline (10 seconds for the symbol check), so a huge or very slow response can't stall a refresh. `yahoo.py` must be installed next to `fetch.py` and `configure.py`.
+| Source | Key | Covers | Notes |
+| --- | --- | --- | --- |
+| Yahoo (default) | none | US, Canadian (`.TO`, `.CN`) and other listings, many options | Unofficial endpoint; may be delayed, change or rate-limit |
+| [Alpaca](https://alpaca.markets/) | your free key ID and secret | US stocks and ETFs | Free prices come from the IEX exchange only, so they can differ slightly and thin names can go quiet |
+| [Finnhub](https://finnhub.io/) | your free API key | US stocks and ETFs | No free minute bars, so 5-minute arrows appear after five minutes of running. Tested with simulated responses only |
 
-Alpha Vantage's free tier (25 requests/day) is too small for per-minute multi-symbol updates, so it is not used.
+**Only the selected source is used** by default: symbols it does not cover are greyed out, and if it fails the strip says so.
+
+**Use backup sources** fills those gaps from Yahoo and any other source you have saved a key for. A backup price is marked **Y**, **A** or **F**. If the selected source fails, the strip warns you and shows the backup prices.
+
+Keys are stored in `~/.config/omarchy/stock-ticker-keys.json`, readable only by you, and are sent only to their own provider. In the settings window, leave a key field blank to keep the saved key or enter `-` to remove it.
+
+## Privacy and limits
+
+The selected source (and backups, if enabled) receives the symbols in your watchlist. Each response is capped at 2 MiB with a 15-second deadline (10 seconds for the terminal editor's symbol check, which always uses Yahoo). Data may be delayed. Not financial advice.
 
 ## Remove
 

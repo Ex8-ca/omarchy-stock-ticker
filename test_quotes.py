@@ -111,11 +111,11 @@ class ClosedMarketTests(unittest.TestCase):
 class SourceTests(unittest.TestCase):
     KEYS = {'alpacaKeyId': 'test-key-id', 'alpacaSecret': 'test-secret', 'finnhubKey': 'test-finnhub'}
 
-    def report(self, source, syms, get_json, yahoo_chart):
+    def report(self, source, syms, get_json, yahoo_chart, backups=False):
         import fetch
         import providers
         with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home), \
-                patch.dict(fetch.CFG, {'source': source}), \
+                patch.dict(fetch.CFG, {'source': source, 'useBackups': backups}), \
                 patch.object(providers, 'load_keys', return_value=self.KEYS), \
                 patch.object(yahoo, 'get_json', side_effect=get_json), \
                 patch.object(yahoo, 'chart', side_effect=yahoo_chart):
@@ -137,8 +137,7 @@ class SourceTests(unittest.TestCase):
 
         def get_json(url, headers=None, timeout=15):
             raise ValueError('HTTP 401')
-        with patch.dict(fetch.CFG, {'useBackups': True}):
-            r = self.report('alpaca', ['AAPL', 'VFV.TO'], get_json, lambda s, timeout=15: chart([(1000, 7.0)]))
+        r = self.report('alpaca', ['AAPL', 'VFV.TO'], get_json, lambda s, timeout=15: chart([(1000, 7.0)]), backups=True)
         self.assertEqual([(q['s'], q['via']) for q in r['quotes']], [('AAPL', 'Y'), ('VFV.TO', 'Y')])
         self.assertEqual((r['backup'], r['feedDown'], r['unsupported']), (True, False, []))
 
@@ -160,7 +159,7 @@ class FeedHealthTests(unittest.TestCase):
 
         import providers
         # Never read the developer's own keys or chosen source.
-        with patch.object(providers, 'load_keys', return_value={}), patch.dict(fetch.CFG, {'source': 'yahoo'}), \
+        with patch.object(providers, 'load_keys', return_value={}), patch.dict(fetch.CFG, {'source': 'yahoo', 'useBackups': False}), \
                 patch.object(yahoo, 'chart', side_effect=fake):
             return fetch.report(list(outcomes))
 
