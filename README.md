@@ -43,6 +43,8 @@ While a symbol's regular session is closed it is greyed out and shows the whole 
 
 Pick Yahoo (default, no key), Alpaca or Finnhub in the settings panel. Alpaca and Finnhub need your own free key and cover US stocks and ETFs only; other symbols keep using Yahoo. If a source fails, the next configured one takes over and the strip says so. Keys are stored in `~/.config/omarchy/stock-ticker-keys.json`, readable only by you. Alpaca's free prices come from the IEX exchange, so they can differ slightly from the full market. Finnhub's free plan has no minute bars, so 5-minute arrows appear after five minutes of running.
 
+A symbol with no trade for 10 minutes while its market is open is greyed out with the time of its last trade. A symbol the feeds return nothing for is shown greyed as "no feed".
+
 Quotes refresh every 60 seconds. Prices are in the listing's currency (for example, CAD for `.TO` and `.CN`). Before the open, the strip shows the last regular session, not premarket trades.
 
 When Yahoo provides a timestamped last price but no minute bars, the ticker still shows the price. A dash instead of an arrow means there is no comparable trade in the five-minute reference minute. Move alerts also require a trade in the corresponding reference minute. This avoids treating a gap of hours between trades as a five-minute move.

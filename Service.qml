@@ -37,6 +37,8 @@ Item {
   property int badPolls: 0
   property string problem: ""          // "", "down" or "stale"
   property var failedSymbols: []
+  // Symbols with no data stay on the strip, greyed, instead of vanishing.
+  readonly property var shown: quotes.concat(failedSymbols.filter(s => !quotes.some(q => q.s === s)).map(s => ({ s: s })))
   property string fallback: ""        // set while a backup feed stands in for the chosen one
   property int busyTicks: 0
   readonly property string warning: {
@@ -146,7 +148,7 @@ Item {
       color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.9)
       WlrLayershell.namespace: "omarchy-stock-ticker"
       WlrLayershell.layer: WlrLayer.Top
-      visible: root.scheduleActive && (root.quotes.length > 0 || root.warning !== "")
+      visible: root.scheduleActive && (root.shown.length > 0 || root.warning !== "")
 
       Item {
         anchors.fill: parent
@@ -156,18 +158,20 @@ Item {
           id: strip
           height: parent.height
           Repeater {
-            model: root.quotes.length ? 2 : 0   // two copies for a seamless loop
+            model: root.shown.length ? 2 : 0   // two copies for a seamless loop
             Row {
               height: strip.height
               Repeater {
-                model: root.quotes
+                model: root.shown
                 Row {
                   required property var modelData
                   height: strip.height
                   spacing: Style.space(6)
                   leftPadding: Style.space(14)
                   // Grey with the day's change while closed; red/green 5-minute moves while open.
-                  readonly property bool live: modelData.live !== false && root.problem === ""
+                  readonly property bool missing: modelData.p === undefined
+                  readonly property bool quiet: modelData.quiet === true
+                  readonly property bool live: !missing && !quiet && modelData.live !== false && root.problem === ""
                   readonly property bool closed: modelData.live === false
                   readonly property var move: closed ? modelData.day : modelData.d5
                   readonly property var movePct: closed ? modelData.dayPct : modelData.pct5
@@ -183,10 +187,12 @@ Item {
                     color: Qt.rgba(parent.alertColor.r, parent.alertColor.g, parent.alertColor.b, 0.15 + 0.45 * root.alertLevel)
                   }
                   Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: modelData.s; color: parent.live ? Commons.Color.foreground : Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body; bold: true } }
-                  Text { anchors.verticalCenter: parent.verticalCenter; text: root.amount(parent.modelData.p); color: parent.live ? Commons.Color.foreground : Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body } }
+                  Text { anchors.verticalCenter: parent.verticalCenter; visible: !parent.missing; text: parent.missing ? "" : root.amount(parent.modelData.p); color: parent.live ? Commons.Color.foreground : Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body } }
                   Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: !parent.hasMove ? "—" : parent.move === 0 ? "0.00 (0.00%)"
+                    text: parent.missing ? "no feed"
+                      : parent.quiet ? "no trades since " + Qt.formatDateTime(new Date(parent.modelData.asOf * 1000), "HH:mm")
+                      : !parent.hasMove ? "—" : parent.move === 0 ? "0.00 (0.00%)"
                       : (parent.up ? "▲ " : "▼ ") + root.amount(Math.abs(parent.move)) + " (" + Math.abs(parent.movePct).toFixed(2) + "%)"
                     color: !parent.live || !parent.hasMove || parent.move === 0 ? Commons.Color.muted : parent.up ? root.upColor : root.downColor
                     font { family: Style.font.family; pixelSize: Style.font.body }

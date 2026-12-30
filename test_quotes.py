@@ -86,6 +86,11 @@ class ClosedMarketTests(unittest.TestCase):
         row, = quotes(response)
         self.assertEqual((row['d5'], row['pct5']), (1, 1))
 
+    def test_open_market_without_recent_trades_is_quiet(self):
+        period = {'regular': {'start': 1000, 'end': 4102444800}}
+        row, = quotes(chart([(1000, 100)], currentTradingPeriod=period))
+        self.assertTrue(row['live'] and row['quiet'])
+
     def test_extra_polls_follow_the_open(self):
         import fetch
         sessions = {'A': (1000, 2000, 900)}

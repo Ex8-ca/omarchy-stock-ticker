@@ -67,6 +67,7 @@ def symbols():
         return [str(x).upper() for x in s][:100]
     return DEFAULT
 
+QUIET_AFTER = 10 * 60  # open market but no trade this long: greyed on the strip
 STALE_AFTER = 20 * 60  # covers Yahoo's usual 15-minute exchange delay
 
 def market_open(meta, last_t, now):
@@ -131,6 +132,10 @@ def quote(sym, errors=None, sessions=None, chart=None):
                 ref = round(first, digits)
                 d = round(price - ref, digits)
                 pct5 = d / ref * 100
+        known = bool((meta.get('currentTradingPeriod') or {}).get('regular'))
+        quiet = live and known and time.time() - last_t > QUIET_AFTER
+        if quiet:
+            pctw = None
         day = day_pct = None
         if not live:
             # Closed: show the official close and the whole day's change.
@@ -142,7 +147,7 @@ def quote(sym, errors=None, sessions=None, chart=None):
                 day = round(price - prev, digits)
                 day_pct = round(day / prev * 100, 3)
             pctw = None
-        return {"s": sym, "p": price, "asOf": last_t, "d5": d, "live": live, "day": day, "dayPct": day_pct,
+        return {"s": sym, "p": price, "asOf": last_t, "d5": d, "live": live, "quiet": quiet, "day": day, "dayPct": day_pct,
                 "pct5": round(pct5, 3) if pct5 is not None else None,
                 "pctw": round(pctw, 3) if pctw is not None else None,
                 "win": round(ALERT_WIN / 60), "alert": pctw is not None and abs(pctw) >= ALERT_PCT}
