@@ -5,7 +5,11 @@
   "version": "2.1.0",
   "author": "Ex8-ca",
   "license": "MIT",
-  "description": "A scrolling stock ticker under the Omarchy bar, with red and green arrows for each symbol's move over the last 5 minutes.",
-  "kinds": ["service"],
-  "entryPoints": { "service": "Service.qml" }
+  "description": "A scrolling stock ticker under the Omarchy bar: red/green moves while markets are open, greyed day change when closed, feed-failure warnings, and a choice of Yahoo, Alpaca or Finnhub with optional backups.",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "Service.qml"
+  }
 }
