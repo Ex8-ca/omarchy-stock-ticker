@@ -1,5 +1,6 @@
 """Exercise the ticker and terminal probe offline at the Yahoo response boundary."""
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -130,10 +131,22 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(r['fallback'], 'Alpaca rejected the key — using Yahoo')
         self.assertFalse(r['feedDown'])
 
+    def test_quiet_iex_symbol_is_taken_from_yahoo(self):
+        import providers
+
+        def get_json(url, headers=None, timeout=15):
+            if 'snapshots' in url:
+                return {'AAPL': {'latestTrade': {'t': '2026-12-29T20:59:00Z', 'p': 9.0},
+                                 'dailyBar': {'c': 9.0}, 'prevDailyBar': {'c': 8.0}}}
+            return {'bars': {}}
+        with patch.object(providers.yahoo, 'get_json', side_effect=get_json):
+            mid_session = providers.stamp('2026-12-30T15:00:00')
+            self.assertEqual(providers.alpaca(['AAPL'], self.KEYS, mid_session), {})
+
     def test_yahoo_outage_uses_alpaca(self):
         def get_json(url, headers=None, timeout=15):
             if 'snapshots' in url:
-                return {'AAPL': {'latestTrade': {'t': '2026-12-29T20:59:00.5Z', 'p': 9.0},
+                return {'AAPL': {'latestTrade': {'t': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'p': 9.0},
                                  'dailyBar': {'c': 9.0}, 'prevDailyBar': {'c': 8.0}}}
             return {'bars': {}, 'next_page_token': None}
 
@@ -153,7 +166,10 @@ class FeedHealthTests(unittest.TestCase):
                 raise ValueError(outcomes[sym])
             return chart([(1000, 1.0)])
 
-        with patch.object(yahoo, 'chart', side_effect=fake), patch.object(fetch.yahoo, 'chart', side_effect=fake):
+        import providers
+        # Never read the developer's own keys or chosen source.
+        with patch.object(providers, 'load_keys', return_value={}), patch.dict(fetch.CFG, {'source': 'yahoo'}), \
+                patch.object(yahoo, 'chart', side_effect=fake):
             return fetch.report(list(outcomes))
 
     def test_outage_and_bad_symbol(self):

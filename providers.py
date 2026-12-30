@@ -76,6 +76,10 @@ def alpaca(syms, keys, now):
         trade, daily, prior = snap.get("latestTrade"), snap.get("dailyBar"), snap.get("prevDailyBar")
         if trade and daily and prior:
             traded = stamp(trade["t"])
+            # IEX sees a slice of the market: a thin name can sit silent there. Leave it to the next feed.
+            session = us_session(now)["regular"]
+            if session["start"] + 300 <= now < session["end"] and traded < now - 600:
+                continue
             points = bars.get(name) or [(traded, trade["p"])]
             out[sym] = result(points, daily["c"], traded, prior["c"], now, daily.get("o"))
     return out
