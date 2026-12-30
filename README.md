@@ -37,6 +37,8 @@ Optional `~/.config/omarchy/stock-ticker.json` (default is a list of ~17 large c
 
 If Yahoo Finance stops returning prices (or most requests fail) for two polls in a row, a red warning is pinned to the strip, a desktop notification is sent, and the last good prices stay visible with their time. The same happens if open markets traded today but nothing has updated for 20 minutes. A second notification follows on recovery. Individual symbols with no data are named on the strip.
 
+While a symbol's regular session is closed it is greyed out and shows the whole day's change from the previous close. Once its market opens and trades, it turns red/green with the 5-minute move.
+
 Quotes refresh every 60 seconds. Prices are in the listing's currency (for example, CAD for `.TO` and `.CN`). Before the open, the strip shows the last regular session, not premarket trades.
 
 When Yahoo provides a timestamped last price but no minute bars, the ticker still shows the price. A dash instead of an arrow means there is no comparable trade in the five-minute reference minute. Move alerts also require a trade in the corresponding reference minute. This avoids treating a gap of hours between trades as a five-minute move.

@@ -85,7 +85,7 @@ Item {
     return text.endsWith("00") ? text.slice(0, -2) : text.endsWith("0") ? text.slice(0, -1) : text
   }
   // True while any symbol moved past the alert threshold; drives the strip flash.
-  readonly property bool anyAlert: quotes.some(q => q.alert)
+  readonly property bool anyAlert: problem === "" && quotes.some(q => q.alert)
   readonly property int alertWindowMin: quotes.length && quotes[0].win ? quotes[0].win : 15
   property real flash: 0   // 0..1 pulse, animated below
   SequentialAnimation on flash {
@@ -151,9 +151,14 @@ Item {
                   height: strip.height
                   spacing: Style.space(6)
                   leftPadding: Style.space(14)
-                  readonly property bool up: modelData.d5 > 0
-                  readonly property bool hasMove: modelData.d5 != null && modelData.pct5 != null
-                  readonly property bool alerting: modelData.alert === true
+                  // Grey with the day's change while closed; red/green 5-minute moves while open.
+                  readonly property bool live: modelData.live !== false && root.problem === ""
+                  readonly property bool closed: modelData.live === false
+                  readonly property var move: closed ? modelData.day : modelData.d5
+                  readonly property var movePct: closed ? modelData.dayPct : modelData.pct5
+                  readonly property bool up: move > 0
+                  readonly property bool hasMove: move != null && movePct != null
+                  readonly property bool alerting: live && modelData.alert === true
                   readonly property color alertColor: modelData.pctw >= 0 ? root.upColor : root.downColor
                   Rectangle {
                     // flashing highlight behind an alerting symbol
@@ -162,13 +167,13 @@ Item {
                     visible: parent.alerting
                     color: Qt.rgba(parent.alertColor.r, parent.alertColor.g, parent.alertColor.b, 0.15 + 0.45 * root.alertLevel)
                   }
-                  Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: modelData.s; color: Commons.Color.foreground; font { family: Style.font.family; pixelSize: Style.font.body; bold: true } }
+                  Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: modelData.s; color: parent.live ? Commons.Color.foreground : Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body; bold: true } }
                   Text { anchors.verticalCenter: parent.verticalCenter; text: root.amount(parent.modelData.p); color: Commons.Color.muted; font { family: Style.font.family; pixelSize: Style.font.body } }
                   Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: !parent.hasMove ? "—" : parent.modelData.d5 === 0 ? "0.00 (0.00%)"
-                      : (parent.up ? "▲ " : "▼ ") + root.amount(Math.abs(parent.modelData.d5)) + " (" + Math.abs(parent.modelData.pct5).toFixed(2) + "%)"
-                    color: !parent.hasMove || parent.modelData.d5 === 0 ? Commons.Color.muted : parent.up ? root.upColor : root.downColor
+                    text: !parent.hasMove ? "—" : parent.move === 0 ? "0.00 (0.00%)"
+                      : (parent.up ? "▲ " : "▼ ") + root.amount(Math.abs(parent.move)) + " (" + Math.abs(parent.movePct).toFixed(2) + "%)"
+                    color: !parent.live || !parent.hasMove || parent.move === 0 ? Commons.Color.muted : parent.up ? root.upColor : root.downColor
                     font { family: Style.font.family; pixelSize: Style.font.body }
                   }
                   Text {

@@ -67,6 +67,17 @@ def symbols():
 
 STALE_AFTER = 20 * 60  # covers Yahoo's usual 15-minute exchange delay
 
+def market_open(meta, last_t, now):
+    """True during today's regular session, once it has produced a trade.
+
+    Unknown session times count as open, so a feed change never greys everything.
+    """
+    period = (meta.get('currentTradingPeriod') or {}).get('regular') or {}
+    start, end = period.get('start'), period.get('end')
+    if not start or not end:
+        return True
+    return start <= now < end and last_t >= start
+
 def quote(sym, errors=None, sessions=None):
     try:
         r = yahoo.chart(sym, timeout=15)
@@ -93,9 +104,22 @@ def quote(sym, errors=None, sessions=None):
             delta = round(price - ref, digits)
             return delta, delta / ref * 100
 
+        meta = r.get('meta') or {}
+        live = market_open(meta, last_t, time.time())
         d, pct5 = move(300)
         _, pctw = move(ALERT_WIN)
-        return {"s": sym, "p": price, "asOf": last_t, "d5": d,
+        day = day_pct = None
+        if not live:
+            # Closed: show the official close and the whole day's change.
+            official = meta.get('regularMarketPrice')
+            if official:
+                price = round(official, digits)
+            prev = meta.get('previousClose') or meta.get('chartPreviousClose')
+            if prev:
+                day = round(price - prev, digits)
+                day_pct = round(day / prev * 100, 3)
+            pctw = None
+        return {"s": sym, "p": price, "asOf": last_t, "d5": d, "live": live, "day": day, "dayPct": day_pct,
                 "pct5": round(pct5, 3) if pct5 is not None else None,
                 "pctw": round(pctw, 3) if pctw is not None else None,
                 "win": round(ALERT_WIN / 60), "alert": pctw is not None and abs(pctw) >= ALERT_PCT}

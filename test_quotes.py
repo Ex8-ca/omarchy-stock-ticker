@@ -72,6 +72,24 @@ class QuoteTests(unittest.TestCase):
             self.assertEqual(configure.probe('TEST'), (True, 'TEST 1.25 USD'))
 
 
+class ClosedMarketTests(unittest.TestCase):
+    def quote(self, start, end):
+        period = {'regular': {'start': start, 'end': end}}
+        row, = quotes(chart([(1000, 100), (1300, 101)], currentTradingPeriod=period,
+                            regularMarketPrice=102, previousClose=100))
+        return row
+
+    def test_closed_shows_official_close_and_day_change(self):
+        row = self.quote(500, 1400)
+        self.assertFalse(row['live'])
+        self.assertEqual((row['p'], row['day'], row['dayPct']), (102, 2, 2))
+
+    def test_open_keeps_five_minute_move(self):
+        row = self.quote(500, 4102444800)
+        self.assertTrue(row['live'])
+        self.assertEqual((row['p'], row['d5'], row['day']), (101, 1, None))
+
+
 class FeedHealthTests(unittest.TestCase):
     def report(self, outcomes):
         import fetch
