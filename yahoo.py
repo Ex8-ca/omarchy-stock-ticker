@@ -22,13 +22,13 @@ def price_points(result):
     return [(t, price)] if valid(t) and valid(price) else []
 
 
-def _fetch(url, deadline, state):
+def _fetch(url, deadline, state, headers=None):
     parts = urllib.parse.urlsplit(url)
     cls = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
     left = lambda: max(deadline - time.monotonic(), 0.001)
     # Connect (incl. TLS) can wait only for the time that remains.
     conn = state["conn"] = cls(parts.netloc, timeout=left())
-    conn.request("GET", parts.path + "?" + parts.query, headers={"User-Agent": "Mozilla/5.0"})
+    conn.request("GET", parts.path + "?" + parts.query, headers={"User-Agent": "Mozilla/5.0", **(headers or {})})
     # Keep our own reference: http.client sets conn.sock = None inside getresponse()
     # when the server answers "Connection: close".
     sock = state["sock"] = conn.sock
@@ -52,11 +52,16 @@ def _fetch(url, deadline, state):
         buf += chunk
         if len(buf) > MAX_BYTES:
             raise ValueError("response too large")
-    return json.loads(bytes(buf))["chart"]["result"][0]
+    return json.loads(bytes(buf))
 
 
 def chart(sym, timeout=15):
-    """Return the parsed chart `result[0]` for sym.
+    """Return the parsed chart `result[0]` for sym."""
+    return get_json(URL % urllib.parse.quote(sym, safe=""), timeout=timeout)["chart"]["result"][0]
+
+
+def get_json(url, headers=None, timeout=15):
+    """GET url and return parsed JSON. Redirects are not followed, so keys stay with their host.
 
     `timeout` is an end-to-end deadline covering DNS, connect, TLS, headers and body.
     The request runs in a daemon thread. Connect, header and body reads are each
@@ -70,7 +75,7 @@ def chart(sym, timeout=15):
 
     def run():
         try:
-            out["value"] = _fetch(URL % urllib.parse.quote(sym, safe=""), deadline, state)
+            out["value"] = _fetch(url, deadline, state, headers)
         except BaseException as e:
             out["error"] = e
 

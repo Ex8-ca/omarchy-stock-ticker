@@ -39,6 +39,10 @@ If Yahoo Finance stops returning prices (or most requests fail) for two polls in
 
 While a symbol's regular session is closed it is greyed out and shows the whole day's change from the previous close. Once its market opens and trades, it turns red/green with the 5-minute move.
 
+### Data source
+
+Pick Yahoo (default, no key), Alpaca or Finnhub in the settings panel. Alpaca and Finnhub need your own free key and cover US stocks and ETFs only; other symbols keep using Yahoo. If a source fails, the next configured one takes over and the strip says so. Keys are stored in `~/.config/omarchy/stock-ticker-keys.json`, readable only by you. Alpaca's free prices come from the IEX exchange, so they can differ slightly from the full market. Finnhub's free plan has no minute bars, so 5-minute arrows appear after five minutes of running.
+
 Quotes refresh every 60 seconds. Prices are in the listing's currency (for example, CAD for `.TO` and `.CN`). Before the open, the strip shows the last regular session, not premarket trades.
 
 When Yahoo provides a timestamped last price but no minute bars, the ticker still shows the price. A dash instead of an arrow means there is no comparable trade in the five-minute reference minute. Move alerts also require a trade in the corresponding reference minute. This avoids treating a gap of hours between trades as a five-minute move.

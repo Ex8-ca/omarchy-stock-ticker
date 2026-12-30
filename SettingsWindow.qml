@@ -18,6 +18,9 @@ PanelWindow {
   property Item restoreFocus: null
   property string revision: ""
   property var days: []
+  property string source: "yahoo"
+  property var savedKeys: []
+  property string payload: ""
   property bool scheduled: false
   property bool loaded: false
   property string error: ""
@@ -59,9 +62,11 @@ PanelWindow {
         || end.inputMethodComposing || threshold.inputMethodComposing || duration.inputMethodComposing) return
     restoreFocus = [symbols, start, end, threshold, duration].find(item => item.activeFocus) || symbols
     error = ""
-    run("save", [JSON.stringify({ revision, symbols: symbols.text, scheduled,
+    payload = JSON.stringify({ revision, symbols: symbols.text, scheduled, source,
+      keys: { alpacaKeyId: alpacaId.text, alpacaSecret: alpacaSecret.text, finnhubKey: finnhubKey.text },
       start: start.text, end: end.text, days, alertPercent: threshold.text,
-      alertWindowMinutes: duration.text })])
+      alertWindowMinutes: duration.text })
+    run("save", [])
   }
 
   function run(action, args) {
@@ -77,6 +82,9 @@ PanelWindow {
     } else if (action === "read" && reply.form) {
       const form = reply.form
       revision = form.revision
+      source = form.source
+      savedKeys = form.savedKeys
+      alpacaId.text = ""; alpacaSecret.text = ""; finnhubKey.text = ""
       symbols.text = form.symbols
       scheduled = form.scheduled
       start.text = form.start
@@ -96,6 +104,8 @@ PanelWindow {
 
   Process {
     id: bridge
+    stdinEnabled: true
+    onStarted: if (window.operation === "save") { write(window.payload + "\n"); window.payload = "" }
     stdout: StdioCollector {
       id: response
       onStreamFinished: {
@@ -198,13 +208,57 @@ PanelWindow {
           }
           Hint { text: strings.t("symbolsHint"); Layout.fillWidth: true }
 
+          Heading { text: strings.t("source"); Layout.fillWidth: true; Layout.topMargin: Commons.Style.space(8) }
+          Flow {
+            Layout.fillWidth: true
+            spacing: Commons.Style.space(4)
+            Repeater {
+              model: [{ id: "yahoo", name: "Yahoo" }, { id: "alpaca", name: "Alpaca" }, { id: "finnhub", name: "Finnhub" }]
+              Ui.Button {
+                required property var modelData
+                text: modelData.name
+                bordered: true
+                focusable: true
+                selected: window.source === modelData.id
+                foreground: window.ink
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: text
+                Accessible.checked: selected
+                onClicked: window.source = modelData.id
+                onActiveFocusChanged: if (activeFocus) window.reveal(this)
+              }
+            }
+          }
+          Hint { text: strings.t("sourceHint"); Layout.fillWidth: true }
+          Field {
+            id: alpacaId
+            echoMode: TextInput.Password
+            placeholderText: strings.t("alpacaId") + (window.savedKeys.includes("alpacaKeyId") ? strings.t("keySaved") : "")
+            Accessible.name: strings.t("alpacaId")
+            Layout.fillWidth: true
+          }
+          Field {
+            id: alpacaSecret
+            echoMode: TextInput.Password
+            placeholderText: strings.t("alpacaSecret") + (window.savedKeys.includes("alpacaSecret") ? strings.t("keySaved") : "")
+            Accessible.name: strings.t("alpacaSecret")
+            Layout.fillWidth: true
+          }
+          Field {
+            id: finnhubKey
+            echoMode: TextInput.Password
+            placeholderText: strings.t("finnhubKey") + (window.savedKeys.includes("finnhubKey") ? strings.t("keySaved") : "")
+            Accessible.name: strings.t("finnhubKey")
+            Layout.fillWidth: true
+          }
+
           Ui.Toggle {
+            Layout.topMargin: Commons.Style.space(8)
             label: strings.t("schedule")
             description: strings.t("scheduleHint")
             foreground: window.ink
             checked: window.scheduled
             Layout.fillWidth: true
-            Layout.topMargin: Commons.Style.space(8)
             Accessible.role: Accessible.CheckBox
             Accessible.name: label
             Accessible.checked: checked

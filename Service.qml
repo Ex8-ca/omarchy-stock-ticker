@@ -37,12 +37,14 @@ Item {
   property int badPolls: 0
   property string problem: ""          // "", "down" or "stale"
   property var failedSymbols: []
+  property string fallback: ""        // set while a backup feed stands in for the chosen one
   property int busyTicks: 0
   readonly property string warning: {
     const newest = quotes.reduce((t, q) => Math.max(t, q.asOf || 0), 0)
     const when = newest ? Qt.formatDateTime(new Date(newest * 1000), "ddd HH:mm") : ""
-    if (problem === "down") return "⚠ Yahoo Finance feed not working" + (when ? " — old prices from " + when : " — no prices")
-    if (problem === "stale") return "⚠ Yahoo Finance feed not updating — last trade " + when
+    if (problem === "down") return "⚠ Stock price feed not working" + (when ? " — old prices from " + when : " — no prices")
+    if (problem === "stale") return "⚠ Stock price feed not updating — last trade " + when
+    if (fallback) return "⚠ " + fallback + (failedSymbols.length ? " · " + failedSymbols.length + " without data" : "")
     if (failedSymbols.length) return "⚠ No data: " + failedSymbols.slice(0, 3).join(", ") + (failedSymbols.length > 3 ? " +" + (failedSymbols.length - 3) : "")
     return ""
   }
@@ -52,7 +54,7 @@ Item {
   function setHealth(kind) {
     if (!kind) {
       badPolls = 0
-      if (problem) notify("normal", "Stock feed recovered", "Yahoo Finance prices are updating again.")
+      if (problem) notify("normal", "Stock feed recovered", "Prices are updating again.")
       problem = ""
       return
     }
@@ -60,8 +62,8 @@ Item {
     if (badPolls < 2 || problem === kind) return
     problem = kind
     notify("critical", kind === "down" ? "Stock feed not working" : "Stock feed not updating",
-      kind === "down" ? "Yahoo Finance is not returning prices. Check your internet connection; the ticker keeps retrying."
-                      : "Yahoo Finance has sent no new trades for over 20 minutes.")
+      kind === "down" ? "No price feed is returning data. Check your internet connection; the ticker keeps retrying."
+                      : "The price feed has sent no new trades for over 20 minutes.")
   }
   function handle(text) {
     let r = null
@@ -69,10 +71,14 @@ Item {
     if (!r || !Array.isArray(r.quotes)) { setHealth("down"); return }
     scheduleActive = r.active !== false
     if (!scheduleActive) {
-      quotes = []; failedSymbols = []; problem = ""; badPolls = 0
+      quotes = []; failedSymbols = []; fallback = ""; problem = ""; badPolls = 0
       return
     }
     // During an outage keep the last good prices, labelled as old.
+    if ((r.fallback || "") !== fallback) {
+      if (r.fallback) notify("normal", "Stock feed switched", r.fallback)
+      fallback = r.fallback || ""
+    }
     if (!r.feedDown) { quotes = r.quotes; failedSymbols = r.failed || [] }
     else if (!quotes.length) quotes = r.quotes
     setHealth(r.feedDown ? "down" : r.stale ? "stale" : "")

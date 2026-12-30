@@ -12,6 +12,9 @@ import sys
 import tempfile
 
 PATH = Path.home() / '.config/omarchy/stock-ticker.json'
+KEYS_PATH = PATH.with_name('stock-ticker-keys.json')
+SOURCES = ('yahoo', 'alpaca', 'finnhub')
+KEY_NAMES = ('alpacaKeyId', 'alpacaSecret', 'finnhubKey')
 DAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
 MAX_CONFIG = 128 * 1024
 SYMBOL = re.compile(r'[A-Z0-9.^=\-]{1,32}')
@@ -44,6 +47,8 @@ def read_form():
     symbols = config.get('symbols')
     return {
         'revision': revision,
+        'source': config.get('source') if config.get('source') in SOURCES else 'yahoo',
+        'savedKeys': [name for name in KEY_NAMES if read_keys().get(name)],
         'symbols': ', '.join(map(str, symbols)) if isinstance(symbols, list) else '',
         'scheduled': scheduled,
         'start': str(schedule.get('start', '00:00' if scheduled else '06:00')),
@@ -53,6 +58,36 @@ def read_form():
         'alertPercent': str(config.get('alertPercent', 5)),
         'alertWindowMinutes': str(config.get('alertWindowMinutes', 15)),
     }
+
+
+def read_keys():
+    try:
+        with KEYS_PATH.open('rb') as file:
+            keys = json.loads(file.read(MAX_CONFIG))
+    except (OSError, ValueError):
+        return {}
+    return keys if isinstance(keys, dict) else {}
+
+
+def edited_keys(form):
+    """Blank keeps the saved key, "-" removes it."""
+    keys = read_keys()
+    for name in KEY_NAMES:
+        value = str((form.get('keys') or {}).get(name, '')).strip()
+        if value == '-':
+            keys.pop(name, None)
+        elif value:
+            if not re.fullmatch(r'[!-~]{8,200}', value):
+                raise ValueError('That API key does not look right. Paste it without spaces.')
+            keys[name] = value
+    return keys
+
+
+def write_keys(keys):
+    # NamedTemporaryFile creates mode 0600, and the rename keeps it.
+    with tempfile.NamedTemporaryFile(mode='w', dir=KEYS_PATH.parent, prefix='.stock-ticker-', delete=False) as file:
+        json.dump(keys, file)
+    os.replace(file.name, KEYS_PATH)
 
 
 def positive(value, label):
@@ -73,6 +108,8 @@ def edited_config(config, form):
     if len(symbols) > 100:
         raise ValueError('Enter at most 100 distinct symbols.')
     config['symbols'] = symbols
+    if form.get('source') in SOURCES:
+        config['source'] = form['source']
     config['alertPercent'] = positive(form['alertPercent'], 'Alert threshold')
     config['alertWindowMinutes'] = positive(form['alertWindowMinutes'], 'Alert window')
     if form['scheduled']:
@@ -119,7 +156,11 @@ def save_form(form):
         config, revision = read_config()
         if form['revision'] != revision:
             raise ValueError('Settings changed on disk. Cancel and reopen before saving.')
-        write_config(edited_config(config, form))
+        config = edited_config(config, form)
+        keys = edited_keys(form)
+        if keys != read_keys():
+            write_keys(keys)
+        write_config(config)
 
 
 def main():
@@ -127,8 +168,9 @@ def main():
         command, *args = sys.argv[1:]
         if command == 'read' and not args:
             result = {'form': read_form()}
-        elif command == 'save' and len(args) == 1:
-            save_form(json.loads(args[0]))
+        elif command == 'save' and not args:
+            # stdin, not argv: API keys must not show up in the process list.
+            save_form(json.loads(sys.stdin.readline(MAX_CONFIG)))
             result = {'saved': True}
         else:
             raise ValueError('Unknown settings command.')

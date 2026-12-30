@@ -3,7 +3,8 @@
 the "feedDown"/"stale" health flags. Per symbol: price, move over the last 5 minutes,
 and the move over the alert window (default 15 min) with alert=true when |pctw| >= threshold (default 5%).
 
-Feed: Yahoo Finance's public 1-minute chart endpoint (no API key, unofficial, may change).
+Feeds: Yahoo Finance (default, no key, unofficial), optionally Alpaca or Finnhub with your own key,
+with automatic fallback between them.
 Config (optional): ~/.config/omarchy/stock-ticker.json
   {"symbols": ["AAPL", ...], "alertPercent": 5, "alertWindowMinutes": 15,
    "schedule": {"start": "06:00", "end": "17:00", "days": ["mon", "tue", "wed", "thu", "fri"]}}
@@ -12,6 +13,7 @@ Schedule (optional, local time): outside it, active=false and no requests are ma
 import datetime, json, os, time
 from concurrent.futures import ThreadPoolExecutor
 
+import providers
 import yahoo
 
 DEFAULT = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "AMD", "NFLX",
@@ -78,9 +80,9 @@ def market_open(meta, last_t, now):
         return True
     return start <= now < end and last_t >= start
 
-def quote(sym, errors=None, sessions=None):
+def quote(sym, errors=None, sessions=None, chart=None):
     try:
-        r = yahoo.chart(sym, timeout=15)
+        r = chart if chart is not None else yahoo.chart(sym, timeout=15)
         pts = yahoo.price_points(r)
         if not pts:
             raise ValueError("no price data")
@@ -138,17 +140,56 @@ def stale(sessions, now):
             if start and end and start + STALE_AFTER <= now < end and t >= start]
     return len(last) >= 3 and max(last) < now - STALE_AFTER
 
+def chain():
+    """The chosen source first, then Yahoo, then any other source that has a key."""
+    chosen = CFG.get("source") if CFG.get("source") in providers.NAMES else "yahoo"
+    keys = providers.load_keys()
+    order = list(dict.fromkeys([chosen, "yahoo", "alpaca", "finnhub"]))
+    return chosen, [n for n in order if providers.configured(n, keys)], keys
+
 def report(syms):
-    errors, sessions = {}, {}
-    with ThreadPoolExecutor(8) as ex:
-        quotes = [q for q in ex.map(lambda s: quote(s, errors, sessions), syms) if q]
+    errors, sessions, found = {}, {}, {}
+    chosen, order, keys = chain()
+    trouble = "" if chosen in order else "has no API key"
+    used = set()
+    for name in order:
+        wanted = [s for s in syms if s not in found and providers.supports(name, s)]
+        if not wanted:
+            continue
+        failure = None
+        if name == "yahoo":
+            with ThreadPoolExecutor(8) as ex:
+                rows = list(ex.map(lambda s: quote(s, errors, sessions), wanted))
+            if name == chosen and not any(rows) and any(errors.get(s) != "HTTP 404" for s in wanted):
+                failure = "unavailable"
+        else:
+            try:
+                now = time.time()
+                charts = (providers.alpaca(wanted, keys, now) if name == "alpaca"
+                          else providers.finnhub(wanted, keys, now, ALERT_WIN))
+                rows = [quote(s, errors, sessions, charts[s]) if s in charts else None for s in wanted]
+            except Exception as e:
+                rows, failure = [None] * len(wanted), providers.reason(e)
+            for s, row in zip(wanted, rows):
+                if not row:
+                    errors.setdefault(s, failure or "no price data")
+        if name == chosen and failure:
+            trouble = failure
+        for s, row in zip(wanted, rows):
+            if row:
+                found[s] = row
+                used.add(name)
+    quotes = [found[s] for s in syms if s in found]
+    failed = [s for s in syms if s not in found]
     # A 404 is a bad symbol, not an outage, unless nothing at all came back.
-    broken = sum(e != "HTTP 404" for e in errors.values())
-    return {"active": True, "quotes": quotes, "failed": [s for s in syms if s in errors],
+    broken = sum(errors.get(s) != "HTTP 404" for s in failed)
+    fallback = ""
+    if trouble and used:
+        fallback = "%s %s — using %s" % (providers.NAMES[chosen], trouble,
+                                        ", ".join(providers.NAMES[n] for n in order if n in used))
+    return {"active": True, "quotes": quotes, "failed": failed, "fallback": fallback,
             "feedDown": not quotes or broken * 2 > len(syms),
             "stale": stale(sessions, time.time())}
 
-if not active():
-    print(json.dumps({"active": False, "quotes": []}))
-else:
-    print(json.dumps(report(symbols())))
+if __name__ == "__main__":
+    print(json.dumps(report(symbols()) if active() else {"active": False, "quotes": []}))
